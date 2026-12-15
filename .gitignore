@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Environment secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+.env*.local
+
+# Backend & TypeScript build artifacts
+dist/
+*.tsbuildinfo
+
+# Expo & React Native
+.expo/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+
+# Generated native folders & signing keys
+frontend/ios/
+frontend/android/
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Debug logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+
+# Local AI agent skill caches (from Prisma CLI)
+.agents/skills/
+.claude/skills/
+.cursor/skills/
+.devin/skills/
