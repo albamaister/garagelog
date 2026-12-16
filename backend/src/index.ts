@@ -2,9 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { PrismaClient } from '@prisma/client';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import multer from 'multer';
 import {
-  CANONICAL_PARTS,
   computeServiceAlerts,
   convertDistance,
   convertIntervalDistance,
@@ -12,16 +11,35 @@ import {
   normalizePart,
   normalizeUnit,
 } from './services/intervalEngine';
+import {
+  parseMaintenanceFromAudio,
+  parseMaintenanceFromText,
+} from './services/maintenanceParser';
 
 const app = express();
 const prisma = new PrismaClient();
 const PORT = 3000;
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 
 app.use(cors());
 app.use(express.json());
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY as string);
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AUDIO_BYTES },
+});
+
+const SUPPORTED_AUDIO_TYPES = new Set([
+  'audio/mp4',
+  'audio/m4a',
+  'audio/x-m4a',
+  'audio/aac',
+  'audio/mpeg',
+  'audio/wav',
+  'audio/webm',
+  'audio/ogg',
+  'audio/3gpp',
+]);
 
 // 1. Check API status and Supabase database connection
 app.get('/api/status', async (req, res) => {
@@ -46,39 +64,79 @@ app.post('/api/parse-maintenance', async (req, res) => {
       return res.status(400).json({ error: 'Please provide text to parse.' });
     }
 
-    const model = genAI.getGenerativeModel({
-      model: GEMINI_MODEL,
-      generationConfig: { responseMimeType: 'application/json' },
-    });
+    const data = await parseMaintenanceFromText(String(text));
 
-    const prompt = `You are an expert automotive maintenance assistant.
-Extract the maintenance details from the user's spoken input. The input may be in English or Spanish.
-Return "action" in lowercase English (for example: change, inspection, repair, rotation, replacement), even when the input is in Spanish.
-If "part" matches one of these canonical names, return the exact lowercase English canonical name:
-${CANONICAL_PARTS.join(', ')}
-If "part" does NOT match any canonical name above, keep "part" in lowercase in the same language as the user's input.
-
-Return only valid JSON with this structure:
-{
-  "action": "string (lowercase English: change, inspection, repair, rotation, replacement)",
-  "part": "string (exact canonical name if matched, otherwise in the user's language)",
-  "mileage": "number or null if not mentioned"
-}
-User's spoken input: """${text}"""`;
-
-    const result = await model.generateContent(prompt);
-    const extractedData = JSON.parse(result.response.text());
-
-    if (typeof extractedData.part === 'string') {
-      extractedData.part = normalizePart(extractedData.part);
-    }
-
-    res.json({ success: true, data: extractedData });
+    res.json({ success: true, data });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to process the maintenance text.' });
   }
 });
+
+// 2b. Parse a spoken maintenance entry from an uploaded audio recording
+app.post(
+  '/api/parse-maintenance/audio',
+  (req, res, next) => {
+    // Wrapped so Multer errors become JSON responses instead of Express HTML pages
+    upload.single('audio')(req, res, (err: unknown) => {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(413).json({
+            error: 'Audio file is too large. The maximum size is 5 MB.',
+          });
+        }
+        return res.status(400).json({ error: `Upload error: ${err.message}` });
+      }
+      if (err) {
+        console.error(err);
+        return res.status(400).json({ error: 'Invalid audio upload.' });
+      }
+      next();
+    });
+  },
+  async (req, res) => {
+    try {
+      const file = req.file;
+
+      if (!file || file.size === 0) {
+        return res.status(400).json({
+          error: 'Please provide a non-empty audio file in the "audio" field.',
+        });
+      }
+
+      const rawMimeType = file.mimetype.split(';')[0].trim().toLowerCase();
+
+      if (!SUPPORTED_AUDIO_TYPES.has(rawMimeType)) {
+        return res.status(400).json({
+          error: `Unsupported audio type: ${rawMimeType || 'unknown'}.`,
+        });
+      }
+
+      const mimeType =
+        rawMimeType === 'audio/m4a' || rawMimeType === 'audio/x-m4a'
+          ? 'audio/mp4'
+          : rawMimeType;
+
+      const { action, part, mileage, transcript } =
+        await parseMaintenanceFromAudio(file.buffer, mimeType);
+
+      if (!action || !part) {
+        return res.status(422).json({
+          error: 'Could not detect a vehicle maintenance entry in the audio.',
+          transcript,
+        });
+      }
+
+      res.json({
+        success: true,
+        data: { action, part, mileage, transcript },
+      });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ error: 'Failed to process the maintenance audio.' });
+    }
+  }
+);
 
 // Temporary helper for the MVP until real authentication is connected
 async function getOrCreateDefaultVehicle() {
