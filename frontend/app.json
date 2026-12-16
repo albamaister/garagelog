@@ -19,7 +19,14 @@
       "expo-font",
       "expo-web-browser",
       "expo-splash-screen",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "GarageLog uses the microphone so you can log maintenance by voice. / GarageLog usa el micrófono para registrar mantenimientos con tu voz.",
+          "enableBackgroundPlayback": false
+        }
+      ]
     ]
   }
 }
