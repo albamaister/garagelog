@@ -1,9 +1,9 @@
 import { Vehicle, MaintenanceRecord } from '@/types';
 
 export const mockVehicles: Vehicle[] = [
-  { id: 'v1', name: 'Mi Corolla', model: 'Toyota Corolla 2021', plate: 'ABC-123', mileage: 45200, emoji: '🚗' },
-  { id: 'v2', name: 'La Camioneta', model: 'Ford Ranger 2019', plate: 'XYZ-789', mileage: 78500, emoji: '🛻' },
-  { id: 'v3', name: 'Moto', model: 'Yamaha MT-07 2023', plate: 'MOT-001', mileage: 8200, emoji: '🏍️' },
+  { id: 'v1', make: 'Toyota', modelName: 'Corolla', year: 2021, name: 'Mi Corolla', model: 'Toyota Corolla 2021', plate: 'ABC-123', mileage: 45200, emoji: '🚗' },
+  { id: 'v2', make: 'Ford', modelName: 'Ranger', year: 2019, name: 'La Camioneta', model: 'Ford Ranger 2019', plate: 'XYZ-789', mileage: 78500, emoji: '🛻' },
+  { id: 'v3', make: 'Yamaha', modelName: 'MT-07', year: 2023, name: 'Moto', model: 'Yamaha MT-07 2023', plate: 'MOT-001', mileage: 8200, emoji: '🏍️' },
 ];
 
 export const mockHistory: MaintenanceRecord[] = [

@@ -2,6 +2,9 @@ export type Language = 'es' | 'en';
 
 export interface Vehicle {
   id: string;
+  make: string;
+  modelName: string;
+  year: number;
   name: string;
   model: string;
   plate: string;

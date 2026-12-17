@@ -15,9 +15,12 @@ import { supabase } from '@/service/supabase';
 import {
   ApiVehicle,
   UnauthorizedError,
+  createVehicle,
+  deleteVehicle,
   getMaintenanceHistory,
   getVehicles,
   updateServiceInterval,
+  updateVehicle,
   updateVehicleMileage,
   updateVehicleUnit,
   ApiServiceAlert,
@@ -60,6 +63,19 @@ interface AppState {
   selectedVehicleId: string;
   selectVehicle: (id: string) => void;
   selectedVehicle: Vehicle | undefined;
+  vehiclesLoaded: boolean;
+  addVehicle: (payload: {
+    make: string;
+    model: string;
+    year: number;
+    currentMileage: number;
+    distanceUnit: DistanceUnit;
+  }) => Promise<Vehicle>;
+  editVehicle: (
+    vehicleId: string,
+    payload: { make: string; model: string; year: number }
+  ) => Promise<Vehicle>;
+  removeVehicle: (vehicleId: string) => Promise<void>;
   distanceUnit: DistanceUnit;
   changeDistanceUnit: (unit: DistanceUnit) => Promise<void>;
 
@@ -83,6 +99,9 @@ const AppContext = createContext<AppState | undefined>(undefined);
 function mapVehicle(vehicle: ApiVehicle): Vehicle {
   return {
     id: vehicle.id,
+    make: vehicle.make,
+    modelName: vehicle.model,
+    year: vehicle.year,
     name: `${vehicle.make} ${vehicle.model}`,
     model: `${vehicle.make} ${vehicle.model} ${vehicle.year}`,
     plate: '',
@@ -103,6 +122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [tier, setTier] = useState<SubscriptionTier>('free');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>('mi');
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
@@ -134,6 +154,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     requestIdRef.current += 1;
     selectedIdRef.current = '';
     setVehicles([]);
+    setVehiclesLoaded(false);
     setSelectedVehicleId('');
     clearMaintenanceData();
     setDistanceUnit('mi');
@@ -146,6 +167,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut();
     } catch (error) {
       console.error('Sign out failed:', error);
+      // Offline or server error: still clear the stored session on this device
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     }
     setUser(null);
     resetUserData();
@@ -280,6 +303,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const mapped = apiVehicles.map(mapVehicle);
       setVehicles(mapped);
+      setVehiclesLoaded(true);
 
       if (mapped.length === 0) {
         selectedIdRef.current = '';
@@ -305,7 +329,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await loadSnapshot(target.id);
     } catch (error) {
       if (requestId !== requestIdRef.current) return;
-      handleSyncError(error, 'Failed to load vehicles');
+      // An unauthorized error logs out (which resets the flag); anything else must not hang the UI
+      if (!handleSyncError(error, 'Failed to load vehicles')) {
+        setVehiclesLoaded(true);
+      }
       setLoadingRecords(false);
     }
   }, [clearMaintenanceData, handleSyncError, loadSnapshot]);
@@ -333,6 +360,88 @@ export function AppProvider({ children }: { children: ReactNode }) {
       void loadSnapshot(id);
     },
     [clearMaintenanceData, loadSnapshot, vehicles]
+  );
+
+  // Makes a vehicle the active one and loads its maintenance snapshot
+  const activateVehicle = useCallback(
+    (vehicle: Vehicle) => {
+      selectedIdRef.current = vehicle.id;
+      setSelectedVehicleId(vehicle.id);
+      setDistanceUnit(vehicle.distanceUnit ?? 'mi');
+      AsyncStorage.setItem(SELECTED_VEHICLE_KEY, vehicle.id).catch(() => {});
+      clearMaintenanceData();
+      void loadSnapshot(vehicle.id);
+    },
+    [clearMaintenanceData, loadSnapshot]
+  );
+
+  const addVehicle = useCallback<AppState['addVehicle']>(
+    async payload => {
+      try {
+        const created = await createVehicle(payload);
+        const mapped = mapVehicle(created);
+        setVehicles(prev => [...prev.filter(v => v.id !== mapped.id), mapped]);
+        setVehiclesLoaded(true);
+        activateVehicle(mapped);
+        return mapped;
+      } catch (error) {
+        handleSyncError(error, 'Failed to create vehicle');
+        throw error;
+      }
+    },
+    [activateVehicle, handleSyncError]
+  );
+
+  const editVehicle = useCallback<AppState['editVehicle']>(
+    async (vehicleId, payload) => {
+      try {
+        const updated = mapVehicle(await updateVehicle(vehicleId, payload));
+        // Odometer and unit are managed elsewhere: keep what the app already has
+        const keepLocal = (existing: Vehicle): Vehicle => ({
+          ...updated,
+          mileage: existing.mileage,
+          distanceUnit: existing.distanceUnit,
+        });
+        setVehicles(prev => prev.map(v => (v.id === vehicleId ? keepLocal(v) : v)));
+        const current = vehicles.find(v => v.id === vehicleId);
+        return current ? keepLocal(current) : updated;
+      } catch (error) {
+        handleSyncError(error, 'Failed to update vehicle');
+        throw error;
+      }
+    },
+    [handleSyncError, vehicles]
+  );
+
+  const removeVehicle = useCallback(
+    async (vehicleId: string) => {
+      try {
+        await deleteVehicle(vehicleId);
+      } catch (error) {
+        handleSyncError(error, 'Failed to delete vehicle');
+        throw error;
+      }
+
+      const remaining = vehicles.filter(v => v.id !== vehicleId);
+      setVehicles(prev => prev.filter(v => v.id !== vehicleId));
+
+      if (selectedIdRef.current !== vehicleId) return;
+
+      if (remaining.length > 0) {
+        activateVehicle(remaining[0]);
+        return;
+      }
+
+      // Last vehicle gone: drop the selection and invalidate any in-flight snapshot
+      requestIdRef.current += 1;
+      selectedIdRef.current = '';
+      setSelectedVehicleId('');
+      AsyncStorage.removeItem(SELECTED_VEHICLE_KEY).catch(() => {});
+      clearMaintenanceData();
+      setDistanceUnit('mi');
+      setLoadingRecords(false);
+    },
+    [activateVehicle, clearMaintenanceData, handleSyncError, vehicles]
   );
 
   const refreshMaintenance = useCallback(async () => {
@@ -426,6 +535,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     selectedVehicleId,
     selectVehicle,
     selectedVehicle,
+    vehiclesLoaded,
+    addVehicle,
+    editVehicle,
+    removeVehicle,
     distanceUnit,
     changeDistanceUnit,
     records,

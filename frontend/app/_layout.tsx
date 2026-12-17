@@ -24,22 +24,26 @@ function AppNavigator() {
   const ready = !authLoading;
   const onLogin = (segments[0] as string | undefined) === 'login';
 
-  // Keep the splash screen up until fonts and the stored session are both resolved
-  useEffect(() => {
-    if (ready) {
-      SplashScreen.hideAsync();
-    }
-  }, [ready]);
+  const navigationReady = Boolean(rootNavigationState?.key);
+  // The visible route must already match the auth state before the splash goes away,
+  // otherwise /login or /(tabs) flashes for a frame before the redirect lands
+  const routeMatchesAuth = isLoggedIn ? !onLogin : onLogin;
 
   useEffect(() => {
-    if (!ready || !rootNavigationState?.key) return;
+    if (ready && navigationReady && routeMatchesAuth) {
+      SplashScreen.hideAsync();
+    }
+  }, [ready, navigationReady, routeMatchesAuth]);
+
+  useEffect(() => {
+    if (!ready || !navigationReady) return;
 
     if (!isLoggedIn && !onLogin) {
       router.replace('/login');
     } else if (isLoggedIn && onLogin) {
       router.replace('/(tabs)');
     }
-  }, [ready, isLoggedIn, onLogin, rootNavigationState?.key]);
+  }, [ready, isLoggedIn, onLogin, navigationReady]);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

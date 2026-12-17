@@ -1,5 +1,12 @@
-import React from 'react';
-import { StyleSheet, View, Text, FlatList, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  FlatList,
+  Pressable,
+  ActivityIndicator,
+} from 'react-native';
 import {
   FileText,
   Lock,
@@ -12,76 +19,117 @@ import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { MaintenanceRecord } from '@/types';
 import { formatAction, formatPart } from '@/utils/formatMaintenance';
+import { VehicleFormModal } from '@/components/VehicleFormModal';
+import { EmptyVehicles } from '@/components/EmptyVehicles';
 
 export default function HistoryScreen() {
-  const { t, lang, tier, upgrade, records, loadingRecords, refreshMaintenance } =
-    useApp();
+  const {
+    t,
+    lang,
+    tier,
+    upgrade,
+    records,
+    vehicles,
+    vehiclesLoaded,
+    selectedVehicle,
+    loadingRecords,
+    refreshMaintenance,
+  } = useApp();
   const insets = useSafeAreaInsets();
+  const [createVisible, setCreateVisible] = useState(false);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.title}>{t.history.title}</Text>
+        {selectedVehicle && (
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {selectedVehicle.model}
+          </Text>
+        )}
       </View>
 
-      <View style={styles.content}>
-        {/* PDF export button */}
-        <Pressable style={styles.pdfButton} onPress={upgrade}>
-          <View style={styles.pdfLeft}>
-            <View style={styles.pdfIconWrap}>
-              <FileText color={theme.colors.white} size={20} strokeWidth={2} />
-            </View>
-            <View style={styles.pdfTextWrap}>
-              <Text style={styles.pdfTitle}>{t.history.exportPdf}</Text>
-              <View style={styles.priceTag}>
-                {tier !== 'premium' && (
-                  <Lock
-                    color={theme.colors.accent[400]}
-                    size={11}
-                    strokeWidth={2.4}
-                  />
-                )}
-                <Text style={styles.priceText}>
-                  {tier === 'premium'
-                    ? lang === 'es'
-                      ? 'Incluido'
-                      : 'Included'
-                    : t.history.price}
-                </Text>
+      {!vehiclesLoaded && (
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator color={theme.colors.primary[500]} size="large" />
+        </View>
+      )}
+
+      {vehiclesLoaded && vehicles.length === 0 && (
+        <View style={styles.content}>
+          <EmptyVehicles
+            subtitle={t.empty.historyNoVehiclesSubtitle}
+            onAdd={() => setCreateVisible(true)}
+          />
+        </View>
+      )}
+
+      {vehiclesLoaded && vehicles.length > 0 && (
+        <View style={styles.content}>
+          {/* PDF export button */}
+          <Pressable style={styles.pdfButton} onPress={upgrade}>
+            <View style={styles.pdfLeft}>
+              <View style={styles.pdfIconWrap}>
+                <FileText color={theme.colors.white} size={20} strokeWidth={2} />
+              </View>
+              <View style={styles.pdfTextWrap}>
+                <Text style={styles.pdfTitle}>{t.history.exportPdf}</Text>
+                <View style={styles.priceTag}>
+                  {tier !== 'premium' && (
+                    <Lock
+                      color={theme.colors.accent[400]}
+                      size={11}
+                      strokeWidth={2.4}
+                    />
+                  )}
+                  <Text style={styles.priceText}>
+                    {tier === 'premium'
+                      ? lang === 'es'
+                        ? 'Incluido'
+                        : 'Included'
+                      : t.history.price}
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
-          <ChevronRight
-            color={theme.colors.white}
-            size={20}
-            strokeWidth={2}
-            opacity={0.7}
-          />
-        </Pressable>
+            <ChevronRight
+              color={theme.colors.white}
+              size={20}
+              strokeWidth={2}
+              opacity={0.7}
+            />
+          </Pressable>
 
-        {/* Timeline list */}
-        <FlatList
-          data={records}
-          keyExtractor={item => item.id}
-          refreshing={loadingRecords}
-          onRefresh={refreshMaintenance}
-          renderItem={({ item, index }) => (
-            <TimelineItem record={item} isLast={index === records.length - 1} />
-          )}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>
-              {lang === 'es'
-                ? 'Aún no hay registros guardados.'
-                : 'No maintenance records yet.'}
-            </Text>
-          }
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
-          ItemSeparatorComponent={() => (
-            <View style={{ height: theme.spacing.sm }} />
-          )}
-        />
-      </View>
+          {/* Timeline list */}
+          <FlatList
+            data={records}
+            keyExtractor={item => item.id}
+            refreshing={loadingRecords}
+            onRefresh={refreshMaintenance}
+            renderItem={({ item, index }) => (
+              <TimelineItem record={item} isLast={index === records.length - 1} />
+            )}
+            ListEmptyComponent={
+              <Text style={styles.emptyText}>
+                {lang === 'es'
+                  ? 'Aún no hay registros guardados.'
+                  : 'No maintenance records yet.'}
+              </Text>
+            }
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.listContent, { paddingBottom: 110 }]}
+            ItemSeparatorComponent={() => (
+              <View style={{ height: theme.spacing.sm }} />
+            )}
+          />
+        </View>
+      )}
+
+      <VehicleFormModal
+        visible={createVisible}
+        mode="create"
+        onClose={() => setCreateVisible(false)}
+      />
     </View>
   );
 }
@@ -153,6 +201,17 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.fontSize.xxl,
     color: theme.colors.gray900,
     letterSpacing: -0.5,
+  },
+  subtitle: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray500,
+    marginTop: 2,
+  },
+  loadingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     flex: 1,

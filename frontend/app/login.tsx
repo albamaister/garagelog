@@ -8,7 +8,6 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
 import { Car, Globe, Mail, Lock, Eye, EyeOff, MailCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -69,6 +69,60 @@ export const translations = {
       noRecords: 'No hay registros aún',
       mileage: 'Km',
     },
+    // Vehicle selector sheet
+    vehicles: {
+      myVehicles: 'Mis vehículos',
+      addVehicle: 'Agregar vehículo',
+      editVehicle: 'Editar vehículo',
+      deleteVehicle: 'Eliminar vehículo',
+      deleteConfirmTitle: '¿Eliminar vehículo?',
+      deleteConfirmMessage:
+        'Se eliminarán permanentemente este vehículo, todo su historial de mantenimiento y sus intervalos. Esta acción no se puede deshacer.',
+      deleteAction: 'Eliminar',
+      cancelAction: 'Cancelar',
+      deleteFailed: 'No se pudo eliminar el vehículo. Intenta de nuevo.',
+    },
+    // Vehicle form modal
+    vehicleForm: {
+      addTitle: 'Agregar vehículo',
+      editTitle: 'Editar vehículo',
+      makeLabel: 'Marca',
+      makePlaceholder: 'Ej: Toyota',
+      modelLabel: 'Modelo',
+      modelPlaceholder: 'Ej: RAV4',
+      yearLabel: 'Año',
+      yearPlaceholder: 'Ej: 2021',
+      mileageLabel: 'Odómetro actual',
+      mileagePlaceholder: 'Ej: 49500',
+      unitLabel: 'Unidad de distancia',
+      editUnitHint:
+        'El odómetro y la unidad se ajustan en el Calendario de Mantenimiento.',
+      saveButton: 'Guardar cambios',
+      createButton: 'Agregar vehículo',
+      errorMake: 'Ingresa la marca del vehículo.',
+      errorModel: 'Ingresa el modelo del vehículo.',
+      errorYear: 'Ingresa un año válido entre {min} y {max}.',
+      errorMileage: 'Ingresa un odómetro válido (número entero, 0 o más).',
+      errorSave: 'No se pudo guardar el vehículo. Intenta de nuevo.',
+    },
+    // Empty states
+    empty: {
+      noVehiclesTitle: 'Aún no tienes vehículos',
+      noVehiclesSubtitle:
+        'Agrega tu primer vehículo para registrar servicios y recibir recordatorios.',
+      addFirstVehicle: 'Agrega tu primer vehículo',
+      historyNoVehiclesSubtitle:
+        'Agrega un vehículo para ver su historial de mantenimiento.',
+    },
+    // Account modal
+    account: {
+      accountTitle: 'Mi cuenta',
+      signedInAs: 'Sesión iniciada como',
+      planLabel: 'Plan',
+      freePlan: 'Gratuito',
+      premiumPlan: 'Premium',
+      signOut: 'Cerrar sesión',
+    },
     // Tabs
     tabs: {
       home: 'Inicio',
@@ -143,6 +197,56 @@ export const translations = {
       price: '$4.99',
       noRecords: 'No records yet',
       mileage: 'mi',
+    },
+    vehicles: {
+      myVehicles: 'My vehicles',
+      addVehicle: 'Add vehicle',
+      editVehicle: 'Edit vehicle',
+      deleteVehicle: 'Delete vehicle',
+      deleteConfirmTitle: 'Delete vehicle?',
+      deleteConfirmMessage:
+        'This vehicle, all of its maintenance history, and its intervals will be permanently deleted. This cannot be undone.',
+      deleteAction: 'Delete',
+      cancelAction: 'Cancel',
+      deleteFailed: 'Could not delete the vehicle. Please try again.',
+    },
+    vehicleForm: {
+      addTitle: 'Add vehicle',
+      editTitle: 'Edit vehicle',
+      makeLabel: 'Make',
+      makePlaceholder: 'e.g. Toyota',
+      modelLabel: 'Model',
+      modelPlaceholder: 'e.g. RAV4',
+      yearLabel: 'Year',
+      yearPlaceholder: 'e.g. 2021',
+      mileageLabel: 'Current odometer',
+      mileagePlaceholder: 'e.g. 49500',
+      unitLabel: 'Distance unit',
+      editUnitHint:
+        'Odometer and unit are adjusted in the Maintenance Schedule.',
+      saveButton: 'Save changes',
+      createButton: 'Add vehicle',
+      errorMake: 'Enter the vehicle make.',
+      errorModel: 'Enter the vehicle model.',
+      errorYear: 'Enter a valid year between {min} and {max}.',
+      errorMileage: 'Enter a valid odometer (whole number, 0 or more).',
+      errorSave: 'Could not save the vehicle. Please try again.',
+    },
+    empty: {
+      noVehiclesTitle: 'No vehicles yet',
+      noVehiclesSubtitle:
+        'Add your first vehicle to log services and get maintenance reminders.',
+      addFirstVehicle: 'Add your first vehicle',
+      historyNoVehiclesSubtitle:
+        'Add a vehicle to see its maintenance history.',
+    },
+    account: {
+      accountTitle: 'My account',
+      signedInAs: 'Signed in as',
+      planLabel: 'Plan',
+      freePlan: 'Free',
+      premiumPlan: 'Premium',
+      signOut: 'Sign out',
     },
     tabs: {
       home: 'Home',

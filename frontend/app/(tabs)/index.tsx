@@ -6,8 +6,9 @@ import {
   ScrollView,
   Pressable,
   RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
-import { Pencil } from 'lucide-react-native';
+import { Pencil, User } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
@@ -19,10 +20,15 @@ import { NextServiceCard } from '@/components/NextServiceCard';
 import { MaintenanceAlertCard } from '@/components/MaintenanceAlertCard';
 import { ListeningModal } from '@/components/ListeningModal';
 import { MaintenanceAlertsModal } from '@/components/MaintenanceAlertsModal';
+import { AccountModal } from '@/components/AccountModal';
+import { VehicleFormModal } from '@/components/VehicleFormModal';
+import { EmptyVehicles } from '@/components/EmptyVehicles';
 
 export default function HomeScreen() {
   const {
     t,
+    vehicles,
+    vehiclesLoaded,
     selectedVehicle,
     distanceUnit,
     loadingRecords,
@@ -30,6 +36,8 @@ export default function HomeScreen() {
   } = useApp();
   const [modalVisible, setModalVisible] = useState(false);
   const [alertsModalVisible, setAlertsModalVisible] = useState(false);
+  const [accountVisible, setAccountVisible] = useState(false);
+  const [createVisible, setCreateVisible] = useState(false);
   const insets = useSafeAreaInsets();
 
   return (
@@ -48,60 +56,105 @@ export default function HomeScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <VehicleSelector />
+          {vehicles.length > 0 ? (
+            <VehicleSelector />
+          ) : (
+            <Text style={styles.brand}>GarageLog</Text>
+          )}
           <View style={styles.headerActions}>
             <LanguageToggle />
             <TierBadge />
+            <Pressable
+              style={styles.profileButton}
+              onPress={() => setAccountVisible(true)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t.account.accountTitle}
+            >
+              <User color={theme.colors.gray600} size={16} strokeWidth={2} />
+            </Pressable>
           </View>
         </View>
 
-        {/* Vehicle odometer (tap to update odometer or view schedule) */}
-        <Pressable
-          style={styles.mileageRow}
-          onPress={() => setAlertsModalVisible(true)}
-          hitSlop={8}
-        >
-          <Text style={styles.mileageLabel}>{selectedVehicle?.model}</Text>
-          <View style={styles.mileageValueRow}>
-            <Text style={styles.mileageValue}>
-              {selectedVehicle?.mileage.toLocaleString()} {distanceUnit}
-            </Text>
-            <Pencil color={theme.colors.gray400} size={14} strokeWidth={2} />
+        {!vehiclesLoaded && (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator color={theme.colors.primary[500]} size="large" />
           </View>
-        </Pressable>
+        )}
 
-        {/* Center: Mic button */}
-        <View style={styles.micSection}>
-          <MicButton
-            onPress={() => setModalVisible(true)}
-            label={t.home.tapToRecord}
+        {vehiclesLoaded && vehicles.length === 0 && (
+          <EmptyVehicles
+            subtitle={t.empty.noVehiclesSubtitle}
+            onAdd={() => setCreateVisible(true)}
           />
-          <Text style={styles.micLabel}>{t.home.tapToRecord}</Text>
-        </View>
+        )}
 
-        {/* Next service card */}
-        <Pressable
-          style={styles.section}
-          onPress={() => setAlertsModalVisible(true)}
-        >
-          <NextServiceCard />
-        </Pressable>
+        {vehiclesLoaded && vehicles.length > 0 && (
+          <>
+            {/* Vehicle odometer (tap to update odometer or view schedule) */}
+            <Pressable
+              style={styles.mileageRow}
+              onPress={() => setAlertsModalVisible(true)}
+              hitSlop={8}
+            >
+              <Text style={styles.mileageLabel}>{selectedVehicle?.model}</Text>
+              <View style={styles.mileageValueRow}>
+                <Text style={styles.mileageValue}>
+                  {selectedVehicle?.mileage.toLocaleString()} {distanceUnit}
+                </Text>
+                <Pencil color={theme.colors.gray400} size={14} strokeWidth={2} />
+              </View>
+            </Pressable>
 
-        {/* Maintenance alert / affiliate */}
-        <View style={styles.section}>
-          <MaintenanceAlertCard />
-        </View>
+            {/* Center: Mic button */}
+            <View style={styles.micSection}>
+              <MicButton
+                onPress={() => setModalVisible(true)}
+                label={t.home.tapToRecord}
+              />
+              <Text style={styles.micLabel}>{t.home.tapToRecord}</Text>
+            </View>
+
+            {/* Next service card */}
+            <Pressable
+              style={styles.section}
+              onPress={() => setAlertsModalVisible(true)}
+            >
+              <NextServiceCard />
+            </Pressable>
+
+            {/* Maintenance alert / affiliate */}
+            <View style={styles.section}>
+              <MaintenanceAlertCard />
+            </View>
+          </>
+        )}
       </ScrollView>
 
-      <ListeningModal
-        visible={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onSave={() => setModalVisible(false)}
+      {selectedVehicle && (
+        <>
+          <ListeningModal
+            visible={modalVisible}
+            onClose={() => setModalVisible(false)}
+            onSave={() => setModalVisible(false)}
+          />
+
+          <MaintenanceAlertsModal
+            visible={alertsModalVisible}
+            onClose={() => setAlertsModalVisible(false)}
+          />
+        </>
+      )}
+
+      <AccountModal
+        visible={accountVisible}
+        onClose={() => setAccountVisible(false)}
       />
 
-      <MaintenanceAlertsModal
-        visible={alertsModalVisible}
-        onClose={() => setAlertsModalVisible(false)}
+      <VehicleFormModal
+        visible={createVisible}
+        mode="create"
+        onClose={() => setCreateVisible(false)}
       />
     </View>
   );
@@ -123,6 +176,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: theme.spacing.sm,
     flexWrap: 'wrap',
+  },
+  brand: {
+    fontFamily: theme.typography.fontFamily.bold,
+    fontSize: theme.typography.fontSize.xl,
+    color: theme.colors.gray900,
+    letterSpacing: -0.5,
+  },
+  profileButton: {
+    width: 32,
+    height: 32,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.gray100,
+    borderWidth: 1,
+    borderColor: theme.colors.gray200,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingWrap: {
+    paddingVertical: theme.spacing.xxl * 2,
+    alignItems: 'center',
   },
   headerActions: {
     flexDirection: 'row',

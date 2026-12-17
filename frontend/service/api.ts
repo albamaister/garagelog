@@ -329,7 +329,10 @@ export async function updateVehicle(
 ): Promise<ApiVehicle> {
   const response = await authorizedFetch(
     `/api/vehicles/${encodeURIComponent(vehicleId)}`,
-    jsonRequest('PATCH', payload)
+    jsonRequest('PATCH', {
+      ...payload,
+      ...(payload.year !== undefined ? { year: Math.trunc(payload.year) } : {}),
+    })
   );
   const json = await readJsonOrThrow(response, 'Could not update vehicle');
   return json.data;

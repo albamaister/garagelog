@@ -29,6 +29,7 @@ import { useApp } from '@/context/AppContext';
 import {
   AudioParseError,
   ParsedMaintenance,
+  UnauthorizedError,
   parseMaintenanceAudio,
   parseMaintenanceText,
   saveMaintenanceRecord,
@@ -69,6 +70,7 @@ export function ListeningModal({
     selectedVehicleId,
     distanceUnit,
     refreshMaintenance,
+    logout,
   } = useApp();
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -290,6 +292,11 @@ export function ListeningModal({
       setTranscript(parsed.transcript);
       applyParsed(parsed, 'audio');
     } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        handleSessionExpired(isCancelled());
+        return;
+      }
+
       const isHandledAudioError =
         error instanceof AudioParseError && Boolean(error.code);
 
@@ -328,6 +335,12 @@ export function ListeningModal({
     onClose();
   };
 
+  // The session is gone: close this modal and sign out; the auth guard shows the login screen
+  const handleSessionExpired = (alreadyClosed: boolean) => {
+    if (!alreadyClosed) handleClose();
+    void logout();
+  };
+
   const handleSwitchToText = () => {
     teardown();
     setErrorMsg(null);
@@ -353,6 +366,10 @@ export function ListeningModal({
       const parsed = await parseMaintenanceText(trimmed);
       applyParsed(parsed, 'text');
     } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        handleSessionExpired(false);
+        return;
+      }
       setErrorMsg(
         error instanceof Error
           ? error.message
@@ -410,6 +427,10 @@ export function ListeningModal({
       await refreshMaintenance();
       onSave();
     } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        handleSessionExpired(false);
+        return;
+      }
       setErrorMsg(
         error instanceof Error
           ? error.message
