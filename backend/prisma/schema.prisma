@@ -24,9 +24,12 @@ model Vehicle {
   year           Int
   currentMileage Int
   distanceUnit   String                @default("mi")
+  createdAt      DateTime              @default(now())
   user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   records        MaintenanceRecord[]
   intervals      ServiceInterval[]
+
+  @@index([userId])
 }
 
 model MaintenanceRecord {
@@ -38,6 +41,8 @@ model MaintenanceRecord {
   date          DateTime @default(now())
   isAiGenerated Boolean  @default(true)
   vehicle       Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, date])
 }
 
 model ServiceInterval {

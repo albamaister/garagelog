@@ -15,11 +15,14 @@ import {
   parseMaintenanceFromAudio,
   parseMaintenanceFromText,
 } from './services/maintenanceParser';
+import { createRequireAuth } from './middleware/requireAuth';
 
 const app = express();
 const prisma = new PrismaClient();
+const requireAuth = createRequireAuth(prisma);
 const PORT = 3000;
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+const MIN_VEHICLE_YEAR = 1900;
 
 app.use(cors());
 app.use(express.json());
@@ -41,14 +44,37 @@ const SUPPORTED_AUDIO_TYPES = new Set([
   'audio/3gpp',
 ]);
 
-// 1. Check API status and Supabase database connection
+// Returns the vehicle only if it belongs to the user; callers must answer 404 otherwise
+async function getOwnedVehicle(vehicleId: string, userId: string) {
+  return prisma.vehicle.findFirst({ where: { id: vehicleId, userId } });
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isValidYear(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= MIN_VEHICLE_YEAR &&
+    value <= new Date().getFullYear() + 2
+  );
+}
+
+function isValidMileage(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+const YEAR_ERROR = `year must be an integer between ${MIN_VEHICLE_YEAR} and ${
+  new Date().getFullYear() + 2
+}.`;
+
+// 1. Check API status and Supabase database connection (public)
 app.get('/api/status', async (req, res) => {
   try {
-    const userCount = await prisma.user.count();
-    res.json({
-      message: 'API and Database connected successfully',
-      registeredUsers: userCount,
-    });
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ ok: true, message: 'API and Database connected successfully' });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Database connection error.' });
@@ -56,7 +82,7 @@ app.get('/api/status', async (req, res) => {
 });
 
 // 2. Parse maintenance action, standardized part, and mileage with Gemini
-app.post('/api/parse-maintenance', async (req, res) => {
+app.post('/api/parse-maintenance', requireAuth, async (req, res) => {
   try {
     const { text } = req.body;
 
@@ -76,6 +102,8 @@ app.post('/api/parse-maintenance', async (req, res) => {
 // 2b. Parse a spoken maintenance entry from an uploaded audio recording
 app.post(
   '/api/parse-maintenance/audio',
+  // Auth runs before Multer so unauthenticated requests cannot upload files into memory
+  requireAuth,
   (req, res, next) => {
     // Wrapped so Multer errors become JSON responses instead of Express HTML pages
     upload.single('audio')(req, res, (err: unknown) => {
@@ -138,52 +166,153 @@ app.post(
   }
 );
 
-// Temporary helper for the MVP until real authentication is connected
-async function getOrCreateDefaultVehicle() {
-  let user = await prisma.user.findUnique({
-    where: { email: 'demo@garagelog.app' },
-    include: { vehicles: true },
-  });
-
-  if (!user) {
-    user = await prisma.user.create({
-      data: {
-        email: 'demo@garagelog.app',
-        name: 'Demo Driver',
-        vehicles: {
-          create: {
-            make: 'Toyota',
-            model: 'RAV4',
-            year: 2021,
-            currentMileage: 49500,
-            distanceUnit: 'mi',
-          },
-        },
-      },
-      include: { vehicles: true },
-    });
-  }
-
-  if (user.vehicles.length === 0) {
-    return prisma.vehicle.create({
-      data: {
-        userId: user.id,
-        make: 'Toyota',
-        model: 'RAV4',
-        year: 2021,
-        currentMileage: 49500,
-        distanceUnit: 'mi',
-      },
-    });
-  }
-
-  return user.vehicles[0];
-}
-
-// 3. Fetch active vehicle, maintenance history, intervals, and computed alerts
-app.get('/api/maintenance', async (req, res) => {
+// 3. List the authenticated user's vehicles
+app.get('/api/vehicles', requireAuth, async (req, res) => {
   try {
-    const vehicle = await getOrCreateDefaultVehicle();
+    const vehicles = await prisma.vehicle.findMany({
+      where: { userId: req.user!.id },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    res.json({ success: true, data: vehicles });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to retrieve vehicles.' });
+  }
+});
+
+// 4. Create a vehicle and seed its default service intervals
+app.post('/api/vehicles', requireAuth, async (req, res) => {
+  try {
+    const { make, model, year, currentMileage, distanceUnit } = req.body ?? {};
+
+    if (!isNonEmptyString(make)) {
+      return res.status(400).json({ error: 'make must be a non-empty string.' });
+    }
+    if (!isNonEmptyString(model)) {
+      return res.status(400).json({ error: 'model must be a non-empty string.' });
+    }
+    if (!isValidYear(year)) {
+      return res.status(400).json({ error: YEAR_ERROR });
+    }
+    if (!isValidMileage(currentMileage)) {
+      return res
+        .status(400)
+        .json({ error: 'currentMileage must be an integer >= 0.' });
+    }
+    if (distanceUnit !== 'mi' && distanceUnit !== 'km') {
+      return res
+        .status(400)
+        .json({ error: 'distanceUnit must be either "mi" or "km".' });
+    }
+
+    const unit = normalizeUnit(distanceUnit);
+
+    const vehicle = await prisma.vehicle.create({
+      data: {
+        userId: req.user!.id,
+        make: make.trim(),
+        model: model.trim(),
+        year,
+        currentMileage,
+        distanceUnit: unit,
+      },
+    });
+
+    await ensureDefaultIntervals(prisma, vehicle.id, unit);
+
+    res.status(201).json({ success: true, data: vehicle });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to create the vehicle.' });
+  }
+});
+
+// 5. Update a vehicle's make, model, and/or year
+app.patch('/api/vehicles/:vehicleId', requireAuth, async (req, res) => {
+  try {
+    const vehicle = await getOwnedVehicle(
+      String(req.params.vehicleId),
+      req.user!.id
+    );
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found.' });
+    }
+
+    const body = req.body ?? {};
+    const { make, model, year } = body;
+
+    if ('distanceUnit' in body || 'currentMileage' in body) {
+      return res.status(400).json({
+        error:
+          'distanceUnit and currentMileage cannot be changed here. Use the /unit and /mileage endpoints.',
+      });
+    }
+    if (make === undefined && model === undefined && year === undefined) {
+      return res
+        .status(400)
+        .json({ error: 'Provide at least one of make, model, or year.' });
+    }
+    if (make !== undefined && !isNonEmptyString(make)) {
+      return res.status(400).json({ error: 'make must be a non-empty string.' });
+    }
+    if (model !== undefined && !isNonEmptyString(model)) {
+      return res.status(400).json({ error: 'model must be a non-empty string.' });
+    }
+    if (year !== undefined && !isValidYear(year)) {
+      return res.status(400).json({ error: YEAR_ERROR });
+    }
+
+    const updatedVehicle = await prisma.vehicle.update({
+      where: { id: vehicle.id },
+      data: {
+        ...(make !== undefined ? { make: make.trim() } : {}),
+        ...(model !== undefined ? { model: model.trim() } : {}),
+        ...(year !== undefined ? { year } : {}),
+      },
+    });
+
+    res.json({ success: true, data: updatedVehicle });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to update the vehicle.' });
+  }
+});
+
+// 6. Delete a vehicle (records and intervals are removed by cascade)
+app.delete('/api/vehicles/:vehicleId', requireAuth, async (req, res) => {
+  try {
+    const vehicle = await getOwnedVehicle(
+      String(req.params.vehicleId),
+      req.user!.id
+    );
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found.' });
+    }
+
+    await prisma.vehicle.delete({ where: { id: vehicle.id } });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to delete the vehicle.' });
+  }
+});
+
+// 7. Fetch a vehicle's maintenance history, intervals, and computed alerts
+app.get('/api/vehicles/:vehicleId/maintenance', requireAuth, async (req, res) => {
+  try {
+    const vehicle = await getOwnedVehicle(
+      String(req.params.vehicleId),
+      req.user!.id
+    );
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found.' });
+    }
+
     const unit = normalizeUnit(vehicle.distanceUnit);
 
     const [records, intervals] = await Promise.all([
@@ -211,10 +340,19 @@ app.get('/api/maintenance', async (req, res) => {
   }
 });
 
-// 4. Save confirmed maintenance record and update vehicle odometer
-app.post('/api/maintenance', async (req, res) => {
+// 8. Save confirmed maintenance record and update vehicle odometer
+app.post('/api/vehicles/:vehicleId/maintenance', requireAuth, async (req, res) => {
   try {
-    const { action, part, mileage } = req.body;
+    const vehicle = await getOwnedVehicle(
+      String(req.params.vehicleId),
+      req.user!.id
+    );
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found.' });
+    }
+
+    const { action, part, mileage } = req.body ?? {};
 
     if (!action || !part) {
       return res
@@ -222,7 +360,6 @@ app.post('/api/maintenance', async (req, res) => {
         .json({ error: 'The action and part fields are required.' });
     }
 
-    const vehicle = await getOrCreateDefaultVehicle();
     const numericMileage =
       mileage !== null && mileage !== undefined && mileage !== ''
         ? Number(mileage)
@@ -257,10 +394,19 @@ app.post('/api/maintenance', async (req, res) => {
   }
 });
 
-// 5. Create or update a custom service interval for a part
-app.put('/api/intervals', async (req, res) => {
+// 9. Create or update a custom service interval for a part
+app.put('/api/vehicles/:vehicleId/intervals', requireAuth, async (req, res) => {
   try {
-    const { part, mileageInterval, monthsInterval } = req.body;
+    const vehicle = await getOwnedVehicle(
+      String(req.params.vehicleId),
+      req.user!.id
+    );
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found.' });
+    }
+
+    const { part, mileageInterval, monthsInterval } = req.body ?? {};
 
     const parsedDistance = Number(mileageInterval);
     const parsedMonths = Number(monthsInterval);
@@ -278,7 +424,6 @@ app.put('/api/intervals', async (req, res) => {
       });
     }
 
-    const vehicle = await getOrCreateDefaultVehicle();
     const normalizedPart = normalizePart(String(part));
 
     const interval = await prisma.serviceInterval.upsert({
@@ -307,22 +452,33 @@ app.put('/api/intervals', async (req, res) => {
   }
 });
 
-// 6. Manually update the current vehicle odometer
-app.patch('/api/vehicle/mileage', async (req, res) => {
+// 10. Manually update a vehicle's odometer
+app.patch('/api/vehicles/:vehicleId/mileage', requireAuth, async (req, res) => {
   try {
-    const { currentMileage } = req.body;
-    const parsedMileage = Number(currentMileage);
+    const vehicle = await getOwnedVehicle(
+      String(req.params.vehicleId),
+      req.user!.id
+    );
 
-    if (Number.isNaN(parsedMileage) || parsedMileage < 0) {
-      return res
-        .status(400)
-        .json({ error: 'A valid non-negative currentMileage is required.' });
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found.' });
     }
 
-    const vehicle = await getOrCreateDefaultVehicle();
+    const { currentMileage } = req.body ?? {};
+    const parsedMileage =
+      currentMileage === null || currentMileage === undefined || currentMileage === ''
+        ? NaN
+        : Number(currentMileage);
+
+    if (!Number.isFinite(parsedMileage) || !isValidMileage(parsedMileage)) {
+      return res
+        .status(400)
+        .json({ error: 'A valid non-negative integer currentMileage is required.' });
+    }
+
     const updatedVehicle = await prisma.vehicle.update({
       where: { id: vehicle.id },
-      data: { currentMileage: Math.round(parsedMileage) },
+      data: { currentMileage: parsedMileage },
     });
 
     const unit = normalizeUnit(updatedVehicle.distanceUnit);
@@ -348,10 +504,19 @@ app.patch('/api/vehicle/mileage', async (req, res) => {
   }
 });
 
-// 7. Switch vehicle distance unit (mi <-> km) and convert existing data
-app.patch('/api/vehicle/unit', async (req, res) => {
+// 11. Switch a vehicle's distance unit (mi <-> km) and convert existing data
+app.patch('/api/vehicles/:vehicleId/unit', requireAuth, async (req, res) => {
   try {
-    const { distanceUnit, convertExisting = true } = req.body;
+    const vehicle = await getOwnedVehicle(
+      String(req.params.vehicleId),
+      req.user!.id
+    );
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found.' });
+    }
+
+    const { distanceUnit, convertExisting = true } = req.body ?? {};
 
     if (distanceUnit !== 'mi' && distanceUnit !== 'km') {
       return res
@@ -359,7 +524,6 @@ app.patch('/api/vehicle/unit', async (req, res) => {
         .json({ error: 'distanceUnit must be either "mi" or "km".' });
     }
 
-    const vehicle = await getOrCreateDefaultVehicle();
     const fromUnit = normalizeUnit(vehicle.distanceUnit);
     const toUnit = normalizeUnit(distanceUnit);
 
