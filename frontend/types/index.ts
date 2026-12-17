@@ -7,6 +7,7 @@ export interface Vehicle {
   plate: string;
   mileage: number;
   emoji: string;
+  distanceUnit?: 'mi' | 'km';
 }
 
 export interface MaintenanceRecord {

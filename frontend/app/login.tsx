@@ -1,86 +1,277 @@
-import React from 'react';
-import { StyleSheet, View, Text, Pressable, SafeAreaView } from 'react-native';
-import { Car, Globe } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import React, { useRef, useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Pressable,
+  TextInput,
+  ScrollView,
+  KeyboardAvoidingView,
+  ActivityIndicator,
+  Platform,
+} from 'react-native';
+import { Car, Globe, Mail, Lock, Eye, EyeOff, MailCheck } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { theme } from '@/constants/theme';
+import { TranslationDict } from '@/constants/translations';
 import { useApp } from '@/context/AppContext';
 
-export default function LoginScreen() {
-  const { t, login, lang, toggleLang } = useApp();
-  const router = useRouter();
+type Mode = 'signIn' | 'signUp';
 
-  const handleLogin = () => {
-    login();
-    router.replace('/(tabs)');
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD_LENGTH = 6;
+
+// Maps Supabase Auth failures (and fetch failures) to localized messages
+function getAuthErrorMessage(error: unknown, t: TranslationDict): string {
+  const err = (error ?? {}) as { code?: string; message?: string; name?: string };
+  const code = (err.code ?? '').toLowerCase();
+  const message = (err.message ?? '').toLowerCase();
+
+  if (
+    err.name === 'AuthRetryableFetchError' ||
+    message.includes('network request failed') ||
+    message.includes('failed to fetch')
+  ) {
+    return t.login.errorNetwork;
+  }
+  if (code === 'invalid_credentials' || message.includes('invalid login credentials')) {
+    return t.login.errorInvalidCredentials;
+  }
+  if (code === 'user_already_exists' || message.includes('already registered')) {
+    return t.login.errorEmailRegistered;
+  }
+  if (code === 'email_not_confirmed' || message.includes('email not confirmed')) {
+    return t.login.errorEmailNotConfirmed;
+  }
+  if (code === 'weak_password' || message.includes('password should be')) {
+    return t.login.errorWeakPassword;
+  }
+  if (code.includes('rate_limit') || message.includes('rate limit')) {
+    return t.login.errorRateLimited;
+  }
+  return t.login.errorGeneric;
+}
+
+export default function LoginScreen() {
+  const { t, lang, toggleLang, signIn, signUp } = useApp();
+  const insets = useSafeAreaInsets();
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  const [mode, setMode] = useState<Mode>('signIn');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmationSent, setConfirmationSent] = useState(false);
+
+  const isSignUp = mode === 'signUp';
+
+  const switchMode = () => {
+    setMode(isSignUp ? 'signIn' : 'signUp');
+    setErrorMsg(null);
+    setConfirmationSent(false);
+  };
+
+  const handleSubmit = async () => {
+    if (loading) return;
+
+    const trimmedEmail = email.trim();
+    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      setConfirmationSent(false);
+      setErrorMsg(t.login.errorInvalidEmail);
+      return;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setConfirmationSent(false);
+      setErrorMsg(t.login.errorPasswordShort);
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+    setConfirmationSent(false);
+
+    try {
+      if (isSignUp) {
+        const { needsEmailConfirmation } = await signUp(trimmedEmail, password);
+        if (needsEmailConfirmation) {
+          // No session yet: stay here and ask the user to confirm the address first
+          setConfirmationSent(true);
+          setMode('signIn');
+          setPassword('');
+        }
+        // Otherwise a session exists and the auth guard in _layout navigates away
+      } else {
+        await signIn(trimmedEmail, password);
+      }
+    } catch (error) {
+      setErrorMsg(getAuthErrorMessage(error, t));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Pressable style={styles.langBtn} onPress={toggleLang} hitSlop={12}>
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingTop: insets.top }]}
+      behavior="padding"
+    >
+      <Pressable
+        style={[styles.langBtn, { top: insets.top + theme.spacing.sm }]}
+        onPress={toggleLang}
+        hitSlop={12}
+      >
         <Globe color={theme.colors.gray500} size={18} strokeWidth={2} />
         <Text style={styles.langText}>{lang.toUpperCase()}</Text>
       </Pressable>
 
-      <View style={styles.content}>
-        <Animated.View entering={FadeIn.duration(800)} style={styles.logoWrap}>
-          <View style={styles.logoCircle}>
-            <Car color={theme.colors.primary[500]} size={44} strokeWidth={2} />
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + theme.spacing.xl },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <Animated.View entering={FadeIn.duration(800)} style={styles.logoWrap}>
+            <View style={styles.logoCircle}>
+              <Car color={theme.colors.primary[500]} size={44} strokeWidth={2} />
+            </View>
+          </Animated.View>
+
+          <Animated.Text
+            entering={FadeInDown.delay(200).duration(600)}
+            style={styles.appName}
+          >
+            GarageLog
+          </Animated.Text>
+
+          <Animated.Text
+            entering={FadeInDown.delay(350).duration(600)}
+            style={styles.tagline}
+          >
+            {t.login.tagline}
+          </Animated.Text>
+
+          <Animated.Text
+            entering={FadeInDown.delay(500).duration(600)}
+            style={styles.subtitle}
+          >
+            {t.login.subtitle}
+          </Animated.Text>
+        </View>
+
+        <Animated.View
+          entering={FadeInDown.delay(650).duration(600)}
+          style={styles.form}
+        >
+          <Text style={styles.formTitle}>
+            {isSignUp ? t.login.createTitle : t.login.signInTitle}
+          </Text>
+
+          {confirmationSent && (
+            <View style={styles.infoBanner}>
+              <MailCheck color={theme.colors.success} size={20} strokeWidth={2} />
+              <View style={styles.bannerContent}>
+                <Text style={styles.infoTitle}>{t.login.confirmationTitle}</Text>
+                <Text style={styles.infoText}>{t.login.confirmationBody}</Text>
+              </View>
+            </View>
+          )}
+
+          <View style={styles.field}>
+            <Text style={styles.label}>{t.login.emailLabel}</Text>
+            <View style={styles.inputRow}>
+              <Mail color={theme.colors.gray400} size={18} strokeWidth={2} />
+              <TextInput
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder={t.login.emailPlaceholder}
+                placeholderTextColor={theme.colors.gray400}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                editable={!loading}
+              />
+            </View>
           </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>{t.login.passwordLabel}</Text>
+            <View style={styles.inputRow}>
+              <Lock color={theme.colors.gray400} size={18} strokeWidth={2} />
+              <TextInput
+                ref={passwordRef}
+                style={styles.input}
+                value={password}
+                onChangeText={setPassword}
+                placeholder={t.login.passwordPlaceholder}
+                placeholderTextColor={theme.colors.gray400}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                textContentType={isSignUp ? 'newPassword' : 'password'}
+                returnKeyType="done"
+                onSubmitEditing={handleSubmit}
+                editable={!loading}
+              />
+              <Pressable
+                onPress={() => setShowPassword(prev => !prev)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showPassword ? t.login.hidePassword : t.login.showPassword
+                }
+              >
+                {showPassword ? (
+                  <EyeOff color={theme.colors.gray500} size={18} strokeWidth={2} />
+                ) : (
+                  <Eye color={theme.colors.gray500} size={18} strokeWidth={2} />
+                )}
+              </Pressable>
+            </View>
+          </View>
+
+          {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+
+          <Pressable
+            style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
+            onPress={handleSubmit}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color={theme.colors.white} size="small" />
+            ) : (
+              <Text style={styles.primaryText}>
+                {isSignUp ? t.login.createButton : t.login.signInButton}
+              </Text>
+            )}
+          </Pressable>
+
+          <View style={styles.switchRow}>
+            <Text style={styles.switchText}>
+              {isSignUp ? t.login.haveAccount : t.login.noAccount}
+            </Text>
+            <Pressable onPress={switchMode} disabled={loading} hitSlop={8}>
+              <Text style={styles.switchLink}>
+                {isSignUp ? t.login.switchToSignIn : t.login.switchToCreate}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.terms}>{t.login.terms}</Text>
         </Animated.View>
-
-        <Animated.Text
-          entering={FadeInDown.delay(200).duration(600)}
-          style={styles.appName}
-        >
-          GarageLog
-        </Animated.Text>
-
-        <Animated.Text
-          entering={FadeInDown.delay(350).duration(600)}
-          style={styles.tagline}
-        >
-          {t.login.tagline}
-        </Animated.Text>
-
-        <Animated.Text
-          entering={FadeInDown.delay(500).duration(600)}
-          style={styles.subtitle}
-        >
-          {t.login.subtitle}
-        </Animated.Text>
-      </View>
-
-      <Animated.View entering={FadeInDown.delay(700).duration(600)} style={styles.actions}>
-        <Pressable style={styles.googleBtn} onPress={handleLogin}>
-          <GoogleIcon />
-          <Text style={styles.googleText}>{t.login.googleButton}</Text>
-        </Pressable>
-
-        <Pressable style={styles.appleBtn} onPress={handleLogin}>
-          <AppleIcon />
-          <Text style={styles.appleText}>{t.login.appleButton}</Text>
-        </Pressable>
-
-        <Text style={styles.terms}>{t.login.terms}</Text>
-      </Animated.View>
-    </SafeAreaView>
-  );
-}
-
-function GoogleIcon() {
-  return (
-    <View style={styles.gIcon}>
-      <Text style={styles.gIconText}>G</Text>
-    </View>
-  );
-}
-
-function AppleIcon() {
-  return (
-    <View style={styles.aIcon}>
-      <Text style={styles.aIconText}></Text>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -91,7 +282,6 @@ const styles = StyleSheet.create({
   },
   langBtn: {
     position: 'absolute',
-    top: 56,
     right: theme.spacing.lg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -103,11 +293,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: theme.colors.gray600,
   },
-  content: {
-    flex: 1,
-    alignItems: 'center',
+  scroll: {
+    flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing.xl,
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.xxl,
+  },
+  header: {
+    alignItems: 'center',
+    marginBottom: theme.spacing.xl,
   },
   logoWrap: {
     marginBottom: theme.spacing.lg,
@@ -141,74 +335,107 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
     textAlign: 'center',
   },
-  actions: {
-    paddingHorizontal: theme.spacing.lg,
-    paddingBottom: theme.spacing.xxl,
+  form: {
     gap: theme.spacing.md,
   },
-  googleBtn: {
+  formTitle: {
+    fontFamily: theme.typography.fontFamily.bold,
+    fontSize: theme.typography.fontSize.xl,
+    color: theme.colors.gray900,
+  },
+  field: {
+    gap: theme.spacing.xs + 2,
+  },
+  label: {
+    fontFamily: theme.typography.fontFamily.medium,
+    fontSize: theme.typography.fontSize.xs,
+    color: theme.colors.gray500,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.md + 2,
+    paddingHorizontal: theme.spacing.md,
     borderRadius: theme.radius.lg,
-    backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.gray200,
-    ...theme.shadows.sm,
+    backgroundColor: theme.colors.white,
   },
-  googleText: {
-    fontFamily: theme.typography.fontFamily.semibold,
+  input: {
+    flex: 1,
+    paddingVertical: theme.spacing.md,
+    fontFamily: theme.typography.fontFamily.regular,
     fontSize: theme.typography.fontSize.md,
-    color: theme.colors.gray800,
+    color: theme.colors.gray900,
   },
-  gIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 4,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: theme.colors.gray200,
+  errorText: {
+    fontFamily: theme.typography.fontFamily.medium,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.error,
   },
-  gIconText: {
-    fontFamily: theme.typography.fontFamily.bold,
-    fontSize: 15,
-    color: '#4285F4',
-  },
-  appleBtn: {
+  infoBanner: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: theme.spacing.sm,
+    padding: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.success,
+  },
+  bannerContent: {
+    flex: 1,
+    gap: 2,
+  },
+  infoTitle: {
+    fontFamily: theme.typography.fontFamily.semibold,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray900,
+  },
+  infoText: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray600,
+  },
+  primaryBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: theme.spacing.sm,
     paddingVertical: theme.spacing.md + 2,
     borderRadius: theme.radius.lg,
-    backgroundColor: theme.colors.gray900,
+    backgroundColor: theme.colors.primary[500],
     ...theme.shadows.sm,
   },
-  appleText: {
+  primaryBtnDisabled: {
+    opacity: 0.7,
+  },
+  primaryText: {
     fontFamily: theme.typography.fontFamily.semibold,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.white,
   },
-  aIcon: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
+  switchRow: {
+    flexDirection: 'row',
     justifyContent: 'center',
+    alignItems: 'center',
+    gap: theme.spacing.xs + 2,
   },
-  aIconText: {
-    fontSize: 22,
-    color: theme.colors.white,
+  switchText: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray500,
+  },
+  switchLink: {
+    fontFamily: theme.typography.fontFamily.semibold,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.primary[500],
   },
   terms: {
     fontFamily: theme.typography.fontFamily.regular,
     fontSize: 11,
     color: theme.colors.gray400,
     textAlign: 'center',
-    marginTop: theme.spacing.sm,
     lineHeight: 16,
   },
 });

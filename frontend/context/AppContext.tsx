@@ -4,13 +4,19 @@ import React, {
   useState,
   useCallback,
   useEffect,
+  useRef,
   ReactNode,
 } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Session } from '@supabase/supabase-js';
 import { Language, SubscriptionTier, Vehicle, MaintenanceRecord } from '@/types';
 import { translations, TranslationDict } from '@/constants/translations';
-import { mockVehicles } from '@/constants/vehicles';
+import { supabase } from '@/service/supabase';
 import {
+  ApiVehicle,
+  UnauthorizedError,
   getMaintenanceHistory,
+  getVehicles,
   updateServiceInterval,
   updateVehicleMileage,
   updateVehicleUnit,
@@ -20,6 +26,13 @@ import {
   MaintenanceSnapshot,
 } from '@/service/api';
 
+const SELECTED_VEHICLE_KEY = 'selectedVehicleId';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+}
+
 interface AppState {
   // i18n
   lang: Language;
@@ -28,9 +41,15 @@ interface AppState {
   toggleLang: () => void;
 
   // Auth
+  user: AuthUser | null;
   isLoggedIn: boolean;
-  login: () => void;
-  logout: () => void;
+  authLoading: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (
+    email: string,
+    password: string
+  ) => Promise<{ needsEmailConfirmation: boolean }>;
+  logout: () => Promise<void>;
 
   // Subscription
   tier: SubscriptionTier;
@@ -61,12 +80,30 @@ interface AppState {
 
 const AppContext = createContext<AppState | undefined>(undefined);
 
+function mapVehicle(vehicle: ApiVehicle): Vehicle {
+  return {
+    id: vehicle.id,
+    name: `${vehicle.make} ${vehicle.model}`,
+    model: `${vehicle.make} ${vehicle.model} ${vehicle.year}`,
+    plate: '',
+    mileage: vehicle.currentMileage,
+    emoji: '🚗',
+    distanceUnit: vehicle.distanceUnit === 'km' ? 'km' : 'mi',
+  };
+}
+
+function toAuthUser(session: Session | null): AuthUser | null {
+  if (!session?.user) return null;
+  return { id: session.user.id, email: session.user.email ?? '' };
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Language>('es');
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [tier, setTier] = useState<SubscriptionTier>('free');
-  const [vehicles, setVehicles] = useState<Vehicle[]>(mockVehicles);
-  const [selectedVehicleId, setSelectedVehicleId] = useState(mockVehicles[0].id);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>('mi');
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [intervals, setIntervals] = useState<ApiServiceInterval[]>([]);
@@ -74,13 +111,115 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [nextAlert, setNextAlert] = useState<ApiServiceAlert | null>(null);
   const [loadingRecords, setLoadingRecords] = useState(false);
 
+  // Incremented on every fetch, selection change, and reset so stale responses are ignored
+  const requestIdRef = useRef(0);
+  // Mirrors selectedVehicleId for async callbacks that must not close over stale state
+  const selectedIdRef = useRef('');
+
   const toggleLang = useCallback(() => {
     setLang(prev => (prev === 'es' ? 'en' : 'es'));
   }, []);
 
-  const login = useCallback(() => setIsLoggedIn(true), []);
-  const logout = useCallback(() => setIsLoggedIn(false), []);
   const upgrade = useCallback(() => setTier('premium'), []);
+
+  const clearMaintenanceData = useCallback(() => {
+    setRecords([]);
+    setIntervals([]);
+    setAlerts([]);
+    setNextAlert(null);
+  }, []);
+
+  // Drops every piece of user-specific state (used on logout and session loss)
+  const resetUserData = useCallback(() => {
+    requestIdRef.current += 1;
+    selectedIdRef.current = '';
+    setVehicles([]);
+    setSelectedVehicleId('');
+    clearMaintenanceData();
+    setDistanceUnit('mi');
+    setLoadingRecords(false);
+    AsyncStorage.removeItem(SELECTED_VEHICLE_KEY).catch(() => {});
+  }, [clearMaintenanceData]);
+
+  const logout = useCallback(async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.error('Sign out failed:', error);
+    }
+    setUser(null);
+    resetUserData();
+  }, [resetUserData]);
+
+  const handleSyncError = useCallback(
+    (error: unknown, context: string): boolean => {
+      if (error instanceof UnauthorizedError) {
+        void logout();
+        return true;
+      }
+      console.error(`${context}:`, error);
+      return false;
+    },
+    [logout]
+  );
+
+  // Hydrate the persisted session and follow later auth changes
+  useEffect(() => {
+    let cancelled = false;
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (cancelled) return;
+        setUser(toAuthUser(data.session));
+      })
+      .catch(error => {
+        console.error('Failed to read the stored session:', error);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        const nextUser = toAuthUser(session);
+        if (!nextUser) {
+          setUser(null);
+          resetUserData();
+          return;
+        }
+        // Token refreshes keep the same identity: avoid re-triggering the vehicle sync
+        setUser(prev =>
+          prev && prev.id === nextUser.id && prev.email === nextUser.email
+            ? prev
+            : nextUser
+        );
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      subscription.subscription.unsubscribe();
+    };
+  }, [resetUserData]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+  }, []);
+
+  const signUp = useCallback(async (email: string, password: string) => {
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) throw error;
+
+    // With email-enumeration protection Supabase answers an existing address with a
+    // fake user that has no identities instead of an error
+    if (data.user && (data.user.identities?.length ?? 0) === 0) {
+      throw new Error('User already registered');
+    }
+
+    return { needsEmailConfirmation: !data.session };
+  }, []);
 
   const applySnapshot = useCallback((snapshot: MaintenanceSnapshot) => {
     const {
@@ -91,14 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       nextAlert: apiNextAlert,
     } = snapshot;
 
-    const mappedVehicle: Vehicle = {
-      id: vehicle.id,
-      name: `${vehicle.make} ${vehicle.model}`,
-      model: `${vehicle.make} ${vehicle.model} ${vehicle.year}`,
-      plate: '',
-      mileage: vehicle.currentMileage,
-      emoji: '🚗',
-    };
+    const mappedVehicle = mapVehicle(vehicle);
 
     const mappedRecords: MaintenanceRecord[] = apiRecords.map(r => ({
       id: r.id,
@@ -109,8 +241,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       date: r.date,
     }));
 
-    setVehicles([mappedVehicle]);
-    setSelectedVehicleId(mappedVehicle.id);
+    setVehicles(prev =>
+      prev.some(v => v.id === mappedVehicle.id)
+        ? prev.map(v => (v.id === mappedVehicle.id ? mappedVehicle : v))
+        : [...prev, mappedVehicle]
+    );
     setDistanceUnit(vehicle.distanceUnit === 'km' ? 'km' : 'mi');
     setRecords(mappedRecords);
     setIntervals(apiIntervals);
@@ -118,68 +253,178 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNextAlert(apiNextAlert);
   }, []);
 
-  const refreshMaintenance = useCallback(async () => {
+  const loadSnapshot = useCallback(
+    async (vehicleId: string) => {
+      const requestId = ++requestIdRef.current;
+      setLoadingRecords(true);
+      try {
+        const snapshot = await getMaintenanceHistory(vehicleId);
+        if (requestId !== requestIdRef.current) return;
+        applySnapshot(snapshot);
+      } catch (error) {
+        if (requestId !== requestIdRef.current) return;
+        handleSyncError(error, 'Failed to sync with backend');
+      } finally {
+        if (requestId === requestIdRef.current) setLoadingRecords(false);
+      }
+    },
+    [applySnapshot, handleSyncError]
+  );
+
+  const syncVehicles = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoadingRecords(true);
     try {
-      const snapshot = await getMaintenanceHistory();
-      applySnapshot(snapshot);
+      const apiVehicles = await getVehicles();
+      if (requestId !== requestIdRef.current) return;
+
+      const mapped = apiVehicles.map(mapVehicle);
+      setVehicles(mapped);
+
+      if (mapped.length === 0) {
+        selectedIdRef.current = '';
+        setSelectedVehicleId('');
+        clearMaintenanceData();
+        setDistanceUnit('mi');
+        setLoadingRecords(false);
+        return;
+      }
+
+      const storedId = selectedIdRef.current
+        ? selectedIdRef.current
+        : await AsyncStorage.getItem(SELECTED_VEHICLE_KEY).catch(() => null);
+      if (requestId !== requestIdRef.current) return;
+
+      const target = mapped.find(v => v.id === storedId) ?? mapped[0];
+      selectedIdRef.current = target.id;
+      setSelectedVehicleId(target.id);
+      setDistanceUnit(target.distanceUnit ?? 'mi');
+      AsyncStorage.setItem(SELECTED_VEHICLE_KEY, target.id).catch(() => {});
+
+      // loadSnapshot takes over the request counter and the loading flag
+      await loadSnapshot(target.id);
     } catch (error) {
-      console.error('Failed to sync with backend:', error);
-    } finally {
+      if (requestId !== requestIdRef.current) return;
+      handleSyncError(error, 'Failed to load vehicles');
       setLoadingRecords(false);
     }
-  }, [applySnapshot]);
+  }, [clearMaintenanceData, handleSyncError, loadSnapshot]);
 
-  const updateMileage = useCallback(async (mileage: number) => {
-    const { vehicle, alerts: updatedAlerts, nextAlert: updatedNext } =
-      await updateVehicleMileage(mileage);
+  // Fetch data only while a session exists; re-runs when a different user signs in
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    void syncVehicles();
+  }, [userId, syncVehicles]);
 
-    setVehicles(prev =>
-      prev.map(v =>
-        v.id === vehicle.id ? { ...v, mileage: vehicle.currentMileage } : v
-      )
-    );
-    setAlerts(updatedAlerts);
-    setNextAlert(updatedNext);
-  }, []);
+  const selectVehicle = useCallback(
+    (id: string) => {
+      if (id === selectedIdRef.current) return;
+
+      selectedIdRef.current = id;
+      setSelectedVehicleId(id);
+      AsyncStorage.setItem(SELECTED_VEHICLE_KEY, id).catch(() => {});
+
+      // Hide the previous vehicle's data while the new snapshot loads
+      clearMaintenanceData();
+      const known = vehicles.find(v => v.id === id);
+      if (known?.distanceUnit) setDistanceUnit(known.distanceUnit);
+
+      void loadSnapshot(id);
+    },
+    [clearMaintenanceData, loadSnapshot, vehicles]
+  );
+
+  const refreshMaintenance = useCallback(async () => {
+    if (!selectedIdRef.current) {
+      await syncVehicles();
+      return;
+    }
+    await loadSnapshot(selectedIdRef.current);
+  }, [loadSnapshot, syncVehicles]);
+
+  const updateMileage = useCallback(
+    async (mileage: number) => {
+      const vehicleId = selectedIdRef.current;
+      if (!vehicleId) return;
+
+      try {
+        const { vehicle, alerts: updatedAlerts, nextAlert: updatedNext } =
+          await updateVehicleMileage(vehicleId, mileage);
+
+        setVehicles(prev =>
+          prev.map(v =>
+            v.id === vehicle.id ? { ...v, mileage: vehicle.currentMileage } : v
+          )
+        );
+        if (selectedIdRef.current === vehicle.id) {
+          setAlerts(updatedAlerts);
+          setNextAlert(updatedNext);
+        }
+      } catch (error) {
+        handleSyncError(error, 'Failed to update mileage');
+        throw error;
+      }
+    },
+    [handleSyncError]
+  );
 
   const changeDistanceUnit = useCallback(
     async (unit: DistanceUnit) => {
-      if (unit === distanceUnit) return;
-      const snapshot = await updateVehicleUnit(unit, true);
-      applySnapshot(snapshot);
+      const vehicleId = selectedIdRef.current;
+      if (!vehicleId || unit === distanceUnit) return;
+
+      try {
+        const snapshot = await updateVehicleUnit(vehicleId, unit, true);
+        if (selectedIdRef.current === snapshot.vehicle.id) {
+          applySnapshot(snapshot);
+        }
+      } catch (error) {
+        handleSyncError(error, 'Failed to update distance unit');
+        throw error;
+      }
     },
-    [distanceUnit, applySnapshot]
+    [distanceUnit, applySnapshot, handleSyncError]
   );
 
   const saveInterval = useCallback(
     async (part: string, mileageInterval: number, monthsInterval: number) => {
-      await updateServiceInterval({ part, mileageInterval, monthsInterval });
-      await refreshMaintenance();
+      const vehicleId = selectedIdRef.current;
+      if (!vehicleId) return;
+
+      try {
+        await updateServiceInterval(vehicleId, {
+          part,
+          mileageInterval,
+          monthsInterval,
+        });
+      } catch (error) {
+        handleSyncError(error, 'Failed to save service interval');
+        throw error;
+      }
+      await loadSnapshot(vehicleId);
     },
-    [refreshMaintenance]
+    [handleSyncError, loadSnapshot]
   );
 
-  useEffect(() => {
-    refreshMaintenance();
-  }, [refreshMaintenance]);
-
-  const selectedVehicle =
-    vehicles.find(v => v.id === selectedVehicleId) ?? vehicles[0];
+  const selectedVehicle = vehicles.find(v => v.id === selectedVehicleId);
 
   const value: AppState = {
     lang,
     setLang,
     t: translations[lang],
     toggleLang,
-    isLoggedIn,
-    login,
+    user,
+    isLoggedIn: user !== null,
+    authLoading,
+    signIn,
+    signUp,
     logout,
     tier,
     upgrade,
     vehicles,
     selectedVehicleId,
-    selectVehicle: setSelectedVehicleId,
+    selectVehicle,
     selectedVehicle,
     distanceUnit,
     changeDistanceUnit,

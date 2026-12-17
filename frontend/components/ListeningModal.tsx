@@ -62,7 +62,14 @@ export function ListeningModal({
   onClose,
   onSave,
 }: ListeningModalProps) {
-  const { t, lang, selectedVehicle, distanceUnit, refreshMaintenance } = useApp();
+  const {
+    t,
+    lang,
+    selectedVehicle,
+    selectedVehicleId,
+    distanceUnit,
+    refreshMaintenance,
+  } = useApp();
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
@@ -358,6 +365,15 @@ export function ListeningModal({
   };
 
   const handleConfirmSave = async () => {
+    if (!selectedVehicleId) {
+      setErrorMsg(
+        lang === 'es'
+          ? 'Selecciona un vehículo antes de guardar.'
+          : 'Select a vehicle before saving.'
+      );
+      return;
+    }
+
     if (!action.trim() || !part.trim()) {
       setErrorMsg(
         lang === 'es'
@@ -385,7 +401,7 @@ export function ListeningModal({
           ? canonicalPart
           : part.trim();
 
-      await saveMaintenanceRecord({
+      await saveMaintenanceRecord(selectedVehicleId, {
         action: actionToSave,
         part: partToSave,
         mileage: parsedMileage,

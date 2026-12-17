@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { File } from 'expo-file-system';
+import { supabase } from '@/service/supabase';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const AUDIO_PARSE_TIMEOUT_MS = 30_000;
@@ -20,6 +21,14 @@ export type AudioParseErrorCode =
   | 'NO_MAINTENANCE_DETECTED'
   | 'FILE_TOO_LARGE'
   | 'TIMEOUT';
+
+// Thrown when there is no session or the backend answers HTTP 401
+export class UnauthorizedError extends Error {
+  constructor(message: string = 'Your session has expired. Please sign in again.') {
+    super(message);
+    this.name = 'UnauthorizedError';
+  }
+}
 
 export class AudioParseError extends Error {
   code?: AudioParseErrorCode;
@@ -44,6 +53,7 @@ export interface ApiVehicle {
   year: number;
   currentMileage: number;
   distanceUnit: DistanceUnit;
+  createdAt?: string;
 }
 
 export interface ApiMaintenanceRecord {
@@ -98,19 +108,86 @@ function getBaseUrl(): string {
   return API_URL.replace(/\/$/, '');
 }
 
+export async function getAuthHeaders(): Promise<{ Authorization: string }> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const token = session?.access_token;
+
+  if (!token) {
+    throw new UnauthorizedError();
+  }
+
+  return { Authorization: `Bearer ${token}` };
+}
+
+// JSON requests go through here so auth headers and 401 handling stay uniform
+async function authorizedFetch(
+  path: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch(`${getBaseUrl()}${path}`, {
+    ...init,
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      ...authHeaders,
+    },
+  });
+
+  if (response.status === 401) {
+    throw new UnauthorizedError();
+  }
+
+  return response;
+}
+
+function jsonRequest(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+}
+
+async function safeReadJson(response: Response): Promise<any | null> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+async function readJsonOrThrow(
+  response: Response,
+  fallbackMessage: string
+): Promise<any> {
+  const json = await safeReadJson(response);
+  if (!response.ok || !json?.success) {
+    throw new Error(json?.error || fallbackMessage);
+  }
+  return json;
+}
+
+function toSnapshot(json: any): MaintenanceSnapshot {
+  return {
+    vehicle: json.vehicle,
+    records: json.data ?? [],
+    intervals: json.intervals ?? [],
+    alerts: json.alerts ?? [],
+    nextAlert: json.nextAlert ?? null,
+  };
+}
+
 export async function parseMaintenanceText(
   text: string
 ): Promise<ParsedMaintenance> {
-  const response = await fetch(`${getBaseUrl()}/api/parse-maintenance`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  });
+  const response = await authorizedFetch(
+    '/api/parse-maintenance',
+    jsonRequest('POST', { text })
+  );
 
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.error || 'Could not parse maintenance text');
-  }
+  const json = await readJsonOrThrow(response, 'Could not parse maintenance text');
 
   return {
     action: json.data?.action ?? '',
@@ -139,17 +216,10 @@ function inferAudioFile(uri: string): { name: string; type: string } {
   return { name: `recording.${extension}`, type };
 }
 
-async function safeReadJson(response: Response): Promise<any | null> {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
 export async function parseMaintenanceAudio(
   uri: string
 ): Promise<ParsedAudioMaintenance> {
+  const authHeaders = await getAuthHeaders();
   const { name, type } = inferAudioFile(uri);
   const formData = new FormData();
 
@@ -177,9 +247,14 @@ export async function parseMaintenanceAudio(
     // No manual Content-Type: React Native must add the multipart boundary itself
     const response = await fetch(`${getBaseUrl()}/api/parse-maintenance/audio`, {
       method: 'POST',
+      headers: authHeaders,
       body: formData,
       signal: controller.signal,
     });
+
+    if (response.status === 401) {
+      throw new UnauthorizedError();
+    }
 
     const json = await safeReadJson(response);
 
@@ -212,7 +287,9 @@ export async function parseMaintenanceAudio(
       transcript: typeof json.data.transcript === 'string' ? json.data.transcript : '',
     };
   } catch (error) {
-    if (error instanceof AudioParseError) throw error;
+    if (error instanceof AudioParseError || error instanceof UnauthorizedError) {
+      throw error;
+    }
     if (controller.signal.aborted) {
       throw new AudioParseError('The audio analysis timed out', { code: 'TIMEOUT' });
     }
@@ -222,76 +299,105 @@ export async function parseMaintenanceAudio(
   }
 }
 
-export async function getMaintenanceHistory(): Promise<MaintenanceSnapshot> {
-  const response = await fetch(`${getBaseUrl()}/api/maintenance`);
-  const json = await response.json();
+export async function getVehicles(): Promise<ApiVehicle[]> {
+  const response = await authorizedFetch('/api/vehicles');
+  const json = await readJsonOrThrow(response, 'Could not load vehicles');
+  return json.data ?? [];
+}
 
-  if (!response.ok || !json.success) {
-    throw new Error(json.error || 'Could not load maintenance history');
-  }
-
-  return {
-    vehicle: json.vehicle,
-    records: json.data,
-    intervals: json.intervals ?? [],
-    alerts: json.alerts ?? [],
-    nextAlert: json.nextAlert ?? null,
+export async function createVehicle(payload: {
+  make: string;
+  model: string;
+  year: number;
+  currentMileage: number;
+  distanceUnit: DistanceUnit;
+}): Promise<ApiVehicle> {
+  // The backend only accepts strict JSON integers for these fields
+  const body = {
+    ...payload,
+    year: Math.trunc(payload.year),
+    currentMileage: Math.trunc(payload.currentMileage),
   };
-}
-
-export async function saveMaintenanceRecord(payload: {
-  action: string;
-  part: string;
-  mileage: number | null;
-}): Promise<ApiMaintenanceRecord> {
-  const response = await fetch(`${getBaseUrl()}/api/maintenance`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.error || 'Could not save maintenance record');
-  }
-
+  const response = await authorizedFetch('/api/vehicles', jsonRequest('POST', body));
+  const json = await readJsonOrThrow(response, 'Could not create vehicle');
   return json.data;
 }
 
-export async function updateServiceInterval(payload: {
-  part: string;
-  mileageInterval: number;
-  monthsInterval: number;
-}): Promise<ApiServiceInterval> {
-  const response = await fetch(`${getBaseUrl()}/api/intervals`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.error || 'Could not update service interval');
-  }
-
+export async function updateVehicle(
+  vehicleId: string,
+  payload: { make?: string; model?: string; year?: number }
+): Promise<ApiVehicle> {
+  const response = await authorizedFetch(
+    `/api/vehicles/${encodeURIComponent(vehicleId)}`,
+    jsonRequest('PATCH', payload)
+  );
+  const json = await readJsonOrThrow(response, 'Could not update vehicle');
   return json.data;
 }
 
-export async function updateVehicleMileage(currentMileage: number): Promise<{
+export async function deleteVehicle(vehicleId: string): Promise<void> {
+  const response = await authorizedFetch(
+    `/api/vehicles/${encodeURIComponent(vehicleId)}`,
+    { method: 'DELETE' }
+  );
+  await readJsonOrThrow(response, 'Could not delete vehicle');
+}
+
+export async function getMaintenanceHistory(
+  vehicleId: string
+): Promise<MaintenanceSnapshot> {
+  const response = await authorizedFetch(
+    `/api/vehicles/${encodeURIComponent(vehicleId)}/maintenance`
+  );
+  const json = await readJsonOrThrow(response, 'Could not load maintenance history');
+  return toSnapshot(json);
+}
+
+export async function saveMaintenanceRecord(
+  vehicleId: string,
+  payload: {
+    action: string;
+    part: string;
+    mileage: number | null;
+  }
+): Promise<ApiMaintenanceRecord> {
+  const response = await authorizedFetch(
+    `/api/vehicles/${encodeURIComponent(vehicleId)}/maintenance`,
+    jsonRequest('POST', payload)
+  );
+  const json = await readJsonOrThrow(response, 'Could not save maintenance record');
+  return json.data;
+}
+
+export async function updateServiceInterval(
+  vehicleId: string,
+  payload: {
+    part: string;
+    mileageInterval: number;
+    monthsInterval: number;
+  }
+): Promise<ApiServiceInterval> {
+  const response = await authorizedFetch(
+    `/api/vehicles/${encodeURIComponent(vehicleId)}/intervals`,
+    jsonRequest('PUT', payload)
+  );
+  const json = await readJsonOrThrow(response, 'Could not update service interval');
+  return json.data;
+}
+
+export async function updateVehicleMileage(
+  vehicleId: string,
+  currentMileage: number
+): Promise<{
   vehicle: ApiVehicle;
   alerts: ApiServiceAlert[];
   nextAlert: ApiServiceAlert | null;
 }> {
-  const response = await fetch(`${getBaseUrl()}/api/vehicle/mileage`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ currentMileage }),
-  });
-
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.error || 'Could not update vehicle mileage');
-  }
+  const response = await authorizedFetch(
+    `/api/vehicles/${encodeURIComponent(vehicleId)}/mileage`,
+    jsonRequest('PATCH', { currentMileage: Math.trunc(currentMileage) })
+  );
+  const json = await readJsonOrThrow(response, 'Could not update vehicle mileage');
 
   return {
     vehicle: json.vehicle,
@@ -301,25 +407,14 @@ export async function updateVehicleMileage(currentMileage: number): Promise<{
 }
 
 export async function updateVehicleUnit(
+  vehicleId: string,
   distanceUnit: DistanceUnit,
   convertExisting: boolean = true
 ): Promise<MaintenanceSnapshot> {
-  const response = await fetch(`${getBaseUrl()}/api/vehicle/unit`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ distanceUnit, convertExisting }),
-  });
-
-  const json = await response.json();
-  if (!response.ok || !json.success) {
-    throw new Error(json.error || 'Could not update distance unit');
-  }
-
-  return {
-    vehicle: json.vehicle,
-    records: json.data ?? [],
-    intervals: json.intervals ?? [],
-    alerts: json.alerts ?? [],
-    nextAlert: json.nextAlert ?? null,
-  };
+  const response = await authorizedFetch(
+    `/api/vehicles/${encodeURIComponent(vehicleId)}/unit`,
+    jsonRequest('PATCH', { distanceUnit, convertExisting })
+  );
+  const json = await readJsonOrThrow(response, 'Could not update distance unit');
+  return toSnapshot(json);
 }
