@@ -143,7 +143,7 @@ export default function LoginScreen() {
         <View style={styles.header}>
           <Animated.View entering={FadeIn.duration(800)} style={styles.logoWrap}>
             <View style={styles.logoCircle}>
-              <Car color={theme.colors.primary[500]} size={30} strokeWidth={2} />
+              <Car color={theme.colors.primary[500]} size={26} strokeWidth={2} />
             </View>
           </Animated.View>
 
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.xs,
+    paddingVertical: 2,
   },
   langBtn: {
     flexDirection: 'row',
@@ -309,14 +309,14 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    marginBottom: theme.spacing.md,
+    marginBottom: theme.spacing.sm + 4,
   },
   logoWrap: {
-    marginBottom: theme.spacing.sm,
+    marginBottom: theme.spacing.xs + 2,
   },
   logoCircle: {
-    width: 60,
-    height: 60,
+    width: 52,
+    height: 52,
     borderRadius: theme.radius.full,
     backgroundColor: theme.colors.primary[50],
     alignItems: 'center',
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   },
   appName: {
     fontFamily: theme.typography.fontFamily.bold,
-    fontSize: theme.typography.fontSize.xxl,
+    fontSize: 28,
     color: theme.colors.gray900,
     letterSpacing: -1,
   },
@@ -333,18 +333,18 @@ const styles = StyleSheet.create({
     fontFamily: theme.typography.fontFamily.semibold,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.primary[500],
-    marginTop: theme.spacing.sm,
+    marginTop: 4,
     textAlign: 'center',
   },
   subtitle: {
     fontFamily: theme.typography.fontFamily.regular,
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.gray500,
-    marginTop: theme.spacing.xs,
+    marginTop: 2,
     textAlign: 'center',
   },
   form: {
-    gap: theme.spacing.md,
+    gap: theme.spacing.sm + 4,
   },
   formTitle: {
     fontFamily: theme.typography.fontFamily.bold,
@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    paddingVertical: theme.spacing.md,
+    paddingVertical: theme.spacing.sm + 4,
     fontFamily: theme.typography.fontFamily.regular,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.gray900,
