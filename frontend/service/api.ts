@@ -4,6 +4,7 @@ import { supabase } from '@/service/supabase';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const AUDIO_PARSE_TIMEOUT_MS = 30_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 export type DistanceUnit = 'mi' | 'km';
 
@@ -127,19 +128,36 @@ async function authorizedFetch(
   init: RequestInit = {}
 ): Promise<Response> {
   const authHeaders = await getAuthHeaders();
-  const response = await fetch(`${getBaseUrl()}${path}`, {
-    ...init,
-    headers: {
-      ...(init.headers as Record<string, string> | undefined),
-      ...authHeaders,
-    },
-  });
 
-  if (response.status === 401) {
-    throw new UnauthorizedError();
+  // Fail fast when the server is unreachable, unless the caller manages its own signal
+  const controller = init.signal ? null : new AbortController();
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), DEFAULT_REQUEST_TIMEOUT_MS)
+    : null;
+
+  try {
+    const response = await fetch(`${getBaseUrl()}${path}`, {
+      ...init,
+      signal: init.signal ?? controller?.signal,
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        ...authHeaders,
+      },
+    });
+
+    if (response.status === 401) {
+      throw new UnauthorizedError();
+    }
+
+    return response;
+  } catch (error) {
+    if (controller?.signal.aborted) {
+      throw new Error('Request timed out. Could not reach the server.');
+    }
+    throw error;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
-
-  return response;
 }
 
 function jsonRequest(method: string, body: unknown): RequestInit {

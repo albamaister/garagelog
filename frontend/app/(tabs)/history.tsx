@@ -21,6 +21,7 @@ import { MaintenanceRecord } from '@/types';
 import { formatAction, formatPart } from '@/utils/formatMaintenance';
 import { VehicleFormModal } from '@/components/VehicleFormModal';
 import { EmptyVehicles } from '@/components/EmptyVehicles';
+import { LoadErrorCard } from '@/components/LoadErrorCard';
 
 export default function HistoryScreen() {
   const {
@@ -31,6 +32,7 @@ export default function HistoryScreen() {
     records,
     vehicles,
     vehiclesLoaded,
+    vehiclesError,
     selectedVehicle,
     loadingRecords,
     refreshMaintenance,
@@ -55,7 +57,13 @@ export default function HistoryScreen() {
         </View>
       )}
 
-      {vehiclesLoaded && vehicles.length === 0 && (
+      {vehiclesLoaded && vehicles.length === 0 && vehiclesError && (
+        <View style={styles.content}>
+          <LoadErrorCard />
+        </View>
+      )}
+
+      {vehiclesLoaded && vehicles.length === 0 && !vehiclesError && (
         <View style={styles.content}>
           <EmptyVehicles
             subtitle={t.empty.historyNoVehiclesSubtitle}

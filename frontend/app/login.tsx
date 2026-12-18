@@ -8,6 +8,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { Car, Globe, Mail, Lock, Eye, EyeOff, MailCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -112,24 +113,29 @@ export default function LoginScreen() {
     }
   };
 
+  // Android already resizes the window above the keyboard (adjustResize); only iOS needs
+  // KeyboardAvoidingView
+  const Container = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
+  const containerProps =
+    Platform.OS === 'ios' ? ({ behavior: 'padding' } as const) : {};
+
   return (
-    <KeyboardAvoidingView
+    <Container
       style={[styles.container, { paddingTop: insets.top }]}
-      behavior="padding"
+      {...containerProps}
     >
-      <Pressable
-        style={[styles.langBtn, { top: insets.top + theme.spacing.sm }]}
-        onPress={toggleLang}
-        hitSlop={12}
-      >
-        <Globe color={theme.colors.gray500} size={18} strokeWidth={2} />
-        <Text style={styles.langText}>{lang.toUpperCase()}</Text>
-      </Pressable>
+      {/* Dedicated top bar so scrolled content never passes underneath the toggle */}
+      <View style={styles.topBar}>
+        <Pressable style={styles.langBtn} onPress={toggleLang} hitSlop={12}>
+          <Globe color={theme.colors.gray500} size={18} strokeWidth={2} />
+          <Text style={styles.langText}>{lang.toUpperCase()}</Text>
+        </Pressable>
+      </View>
 
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: insets.bottom + theme.spacing.xl },
+          { paddingBottom: insets.bottom + theme.spacing.lg },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -137,7 +143,7 @@ export default function LoginScreen() {
         <View style={styles.header}>
           <Animated.View entering={FadeIn.duration(800)} style={styles.logoWrap}>
             <View style={styles.logoCircle}>
-              <Car color={theme.colors.primary[500]} size={44} strokeWidth={2} />
+              <Car color={theme.colors.primary[500]} size={30} strokeWidth={2} />
             </View>
           </Animated.View>
 
@@ -270,7 +276,7 @@ export default function LoginScreen() {
           <Text style={styles.terms}>{t.login.terms}</Text>
         </Animated.View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Container>
   );
 }
 
@@ -279,13 +285,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.background,
   },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.xs,
+  },
   langBtn: {
-    position: 'absolute',
-    right: theme.spacing.lg,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    zIndex: 10,
   },
   langText: {
     fontFamily: theme.typography.fontFamily.semibold,
@@ -296,18 +305,18 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.xxl,
+    paddingTop: theme.spacing.sm,
   },
   header: {
     alignItems: 'center',
-    marginBottom: theme.spacing.xl,
+    marginBottom: theme.spacing.md,
   },
   logoWrap: {
-    marginBottom: theme.spacing.lg,
+    marginBottom: theme.spacing.sm,
   },
   logoCircle: {
-    width: 88,
-    height: 88,
+    width: 60,
+    height: 60,
     borderRadius: theme.radius.full,
     backgroundColor: theme.colors.primary[50],
     alignItems: 'center',
@@ -316,7 +325,7 @@ const styles = StyleSheet.create({
   },
   appName: {
     fontFamily: theme.typography.fontFamily.bold,
-    fontSize: theme.typography.fontSize.display,
+    fontSize: theme.typography.fontSize.xxl,
     color: theme.colors.gray900,
     letterSpacing: -1,
   },

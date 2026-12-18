@@ -8,27 +8,27 @@ import {
   RefreshControl,
   ActivityIndicator,
 } from 'react-native';
-import { Pencil, User } from 'lucide-react-native';
+import { Pencil } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { VehicleSelector } from '@/components/VehicleSelector';
-import { LanguageToggle } from '@/components/LanguageToggle';
 import { TierBadge } from '@/components/TierBadge';
 import { MicButton } from '@/components/MicButton';
 import { NextServiceCard } from '@/components/NextServiceCard';
 import { MaintenanceAlertCard } from '@/components/MaintenanceAlertCard';
 import { ListeningModal } from '@/components/ListeningModal';
 import { MaintenanceAlertsModal } from '@/components/MaintenanceAlertsModal';
-import { AccountModal } from '@/components/AccountModal';
 import { VehicleFormModal } from '@/components/VehicleFormModal';
 import { EmptyVehicles } from '@/components/EmptyVehicles';
+import { LoadErrorCard } from '@/components/LoadErrorCard';
 
 export default function HomeScreen() {
   const {
     t,
     vehicles,
     vehiclesLoaded,
+    vehiclesError,
     selectedVehicle,
     distanceUnit,
     loadingRecords,
@@ -36,53 +36,43 @@ export default function HomeScreen() {
   } = useApp();
   const [modalVisible, setModalVisible] = useState(false);
   const [alertsModalVisible, setAlertsModalVisible] = useState(false);
-  const [accountVisible, setAccountVisible] = useState(false);
   const [createVisible, setCreateVisible] = useState(false);
   const insets = useSafeAreaInsets();
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Pinned header: stays visible while the content below scrolls */}
+      <View style={styles.header}>
+        {vehicles.length > 0 ? (
+          <VehicleSelector />
+        ) : (
+          <Text style={styles.brand}>GarageLog</Text>
+        )}
+        <TierBadge />
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
         bounces
         refreshControl={
           <RefreshControl
-            refreshing={loadingRecords}
+            // The centered loader covers the initial load; avoid a second spinner on top
+            refreshing={vehiclesLoaded && loadingRecords}
             onRefresh={refreshMaintenance}
             tintColor={theme.colors.primary[500]}
           />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          {vehicles.length > 0 ? (
-            <VehicleSelector />
-          ) : (
-            <Text style={styles.brand}>GarageLog</Text>
-          )}
-          <View style={styles.headerActions}>
-            <LanguageToggle />
-            <TierBadge />
-            <Pressable
-              style={styles.profileButton}
-              onPress={() => setAccountVisible(true)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t.account.accountTitle}
-            >
-              <User color={theme.colors.gray600} size={16} strokeWidth={2} />
-            </Pressable>
-          </View>
-        </View>
-
         {!vehiclesLoaded && (
           <View style={styles.loadingWrap}>
             <ActivityIndicator color={theme.colors.primary[500]} size="large" />
           </View>
         )}
 
-        {vehiclesLoaded && vehicles.length === 0 && (
+        {vehiclesLoaded && vehicles.length === 0 && vehiclesError && <LoadErrorCard />}
+
+        {vehiclesLoaded && vehicles.length === 0 && !vehiclesError && (
           <EmptyVehicles
             subtitle={t.empty.noVehiclesSubtitle}
             onAdd={() => setCreateVisible(true)}
@@ -146,11 +136,6 @@ export default function HomeScreen() {
         </>
       )}
 
-      <AccountModal
-        visible={accountVisible}
-        onClose={() => setAccountVisible(false)}
-      />
-
       <VehicleFormModal
         visible={createVisible}
         mode="create"
@@ -167,7 +152,7 @@ const styles = StyleSheet.create({
   },
   scroll: {
     paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.md,
+    paddingTop: theme.spacing.xs,
     paddingBottom: theme.spacing.xxl + 20,
   },
   header: {
@@ -176,22 +161,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: theme.spacing.sm,
     flexWrap: 'wrap',
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.sm,
   },
   brand: {
     fontFamily: theme.typography.fontFamily.bold,
     fontSize: theme.typography.fontSize.xl,
     color: theme.colors.gray900,
     letterSpacing: -0.5,
-  },
-  profileButton: {
-    width: 32,
-    height: 32,
-    borderRadius: theme.radius.full,
-    backgroundColor: theme.colors.gray100,
-    borderWidth: 1,
-    borderColor: theme.colors.gray200,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   loadingWrap: {
     paddingVertical: theme.spacing.xxl * 2,
@@ -203,7 +181,7 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
   },
   mileageRow: {
-    marginTop: theme.spacing.lg,
+    marginTop: theme.spacing.md,
     alignItems: 'center',
     gap: 2,
   },
@@ -225,8 +203,8 @@ const styles = StyleSheet.create({
   micSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: theme.spacing.xxl + 8,
-    gap: theme.spacing.lg,
+    paddingVertical: theme.spacing.lg + theme.spacing.xs,
+    gap: theme.spacing.md,
   },
   micLabel: {
     fontFamily: theme.typography.fontFamily.medium,

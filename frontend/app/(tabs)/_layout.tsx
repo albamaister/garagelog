@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
-import { Home, Clock } from 'lucide-react-native';
+import { Home, Clock, User } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
@@ -45,6 +45,15 @@ export default function TabLayout() {
           title: t.tabs.history,
           tabBarIcon: ({ size, color }) => (
             <Clock size={size} color={color} strokeWidth={2} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="account"
+        options={{
+          title: t.tabs.account,
+          tabBarIcon: ({ size, color }) => (
+            <User size={size} color={color} strokeWidth={2} />
           ),
         }}
       />

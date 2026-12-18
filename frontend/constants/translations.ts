@@ -111,6 +111,10 @@ export const translations = {
       noVehiclesSubtitle:
         'Agrega tu primer vehículo para registrar servicios y recibir recordatorios.',
       addFirstVehicle: 'Agrega tu primer vehículo',
+      loadErrorTitle: 'No se pudo conectar',
+      loadErrorSubtitle:
+        'No pudimos cargar tus vehículos. Revisa tu conexión e intenta de nuevo.',
+      retryButton: 'Reintentar',
       historyNoVehiclesSubtitle:
         'Agrega un vehículo para ver su historial de mantenimiento.',
     },
@@ -122,11 +126,14 @@ export const translations = {
       freePlan: 'Gratuito',
       premiumPlan: 'Premium',
       signOut: 'Cerrar sesión',
+      preferences: 'Preferencias',
+      language: 'Idioma',
     },
     // Tabs
     tabs: {
       home: 'Inicio',
       history: 'Historial',
+      account: 'Cuenta',
     },
     // Common
     common: {
@@ -237,6 +244,10 @@ export const translations = {
       noVehiclesSubtitle:
         'Add your first vehicle to log services and get maintenance reminders.',
       addFirstVehicle: 'Add your first vehicle',
+      loadErrorTitle: 'Connection problem',
+      loadErrorSubtitle:
+        "We couldn't load your vehicles. Check your connection and try again.",
+      retryButton: 'Retry',
       historyNoVehiclesSubtitle:
         'Add a vehicle to see its maintenance history.',
     },
@@ -247,10 +258,13 @@ export const translations = {
       freePlan: 'Free',
       premiumPlan: 'Premium',
       signOut: 'Sign out',
+      preferences: 'Preferences',
+      language: 'Language',
     },
     tabs: {
       home: 'Home',
       history: 'History',
+      account: 'Account',
     },
     common: {
       language: 'Language',

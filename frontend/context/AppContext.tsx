@@ -64,6 +64,7 @@ interface AppState {
   selectVehicle: (id: string) => void;
   selectedVehicle: Vehicle | undefined;
   vehiclesLoaded: boolean;
+  vehiclesError: boolean;
   addVehicle: (payload: {
     make: string;
     model: string;
@@ -123,6 +124,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [tier, setTier] = useState<SubscriptionTier>('free');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
+  const [vehiclesError, setVehiclesError] = useState(false);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>('mi');
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
@@ -155,6 +157,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     selectedIdRef.current = '';
     setVehicles([]);
     setVehiclesLoaded(false);
+    setVehiclesError(false);
     setSelectedVehicleId('');
     clearMaintenanceData();
     setDistanceUnit('mi');
@@ -164,7 +167,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await supabase.auth.signOut();
+      // signOut reports network failures through `error` instead of throwing
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     } catch (error) {
       console.error('Sign out failed:', error);
       // Offline or server error: still clear the stored session on this device
@@ -297,6 +302,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const syncVehicles = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     setLoadingRecords(true);
+    setVehiclesError(false);
+    // Only reached with no selected vehicle (first load or retry), so showing the
+    // loader again cannot hide real data and avoids flashing the empty state mid-retry
+    setVehiclesLoaded(false);
     try {
       const apiVehicles = await getVehicles();
       if (requestId !== requestIdRef.current) return;
@@ -329,8 +338,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await loadSnapshot(target.id);
     } catch (error) {
       if (requestId !== requestIdRef.current) return;
-      // An unauthorized error logs out (which resets the flag); anything else must not hang the UI
+      // An unauthorized error logs out (which resets the flags); anything else must
+      // surface as a retryable error instead of looking like an empty account
       if (!handleSyncError(error, 'Failed to load vehicles')) {
+        setVehiclesError(true);
         setVehiclesLoaded(true);
       }
       setLoadingRecords(false);
@@ -382,6 +393,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const mapped = mapVehicle(created);
         setVehicles(prev => [...prev.filter(v => v.id !== mapped.id), mapped]);
         setVehiclesLoaded(true);
+        setVehiclesError(false);
         activateVehicle(mapped);
         return mapped;
       } catch (error) {
@@ -536,6 +548,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     selectVehicle,
     selectedVehicle,
     vehiclesLoaded,
+    vehiclesError,
     addVehicle,
     editVehicle,
     removeVehicle,

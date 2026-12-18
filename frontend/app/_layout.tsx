@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Stack, useRouter, useSegments, useRootNavigationState } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -29,9 +29,14 @@ function AppNavigator() {
   // otherwise /login or /(tabs) flashes for a frame before the redirect lands
   const routeMatchesAuth = isLoggedIn ? !onLogin : onLogin;
 
+  // The splash only needs to go away once, on the initial boot
+  const splashHiddenRef = useRef(false);
+
   useEffect(() => {
+    if (splashHiddenRef.current) return;
     if (ready && navigationReady && routeMatchesAuth) {
-      SplashScreen.hideAsync();
+      splashHiddenRef.current = true;
+      SplashScreen.hideAsync().catch(() => {});
     }
   }, [ready, navigationReady, routeMatchesAuth]);
 

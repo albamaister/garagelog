@@ -137,6 +137,7 @@ export function VehicleFormModal({
       disableClose={saving}
     >
       <ScrollView
+        style={styles.scrollView}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.form}
@@ -263,6 +264,10 @@ function Field({
 }
 
 const styles = StyleSheet.create({
+  scrollView: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   form: {
     gap: theme.spacing.md,
     paddingBottom: theme.spacing.md,
