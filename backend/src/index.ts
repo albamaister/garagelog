@@ -15,7 +15,11 @@ import {
   parseMaintenanceFromAudio,
   parseMaintenanceFromText,
 } from './services/maintenanceParser';
-import { createRequireAuth } from './middleware/requireAuth';
+import {
+  createRequireAuth,
+  normalizeSubscriptionTier,
+  type AuthenticatedUser,
+} from './middleware/requireAuth';
 
 const app = express();
 const prisma = new PrismaClient();
@@ -23,6 +27,7 @@ const requireAuth = createRequireAuth(prisma);
 const PORT = 3000;
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 const MIN_VEHICLE_YEAR = 1900;
+const MAX_FREE_VEHICLES = 1;
 
 app.use(cors());
 app.use(express.json());
@@ -78,6 +83,56 @@ app.get('/api/status', async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Database connection error.' });
+  }
+});
+
+function toProfile(user: AuthenticatedUser) {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    subscriptionTier: user.subscriptionTier,
+    limits: { maxFreeVehicles: MAX_FREE_VEHICLES },
+  };
+}
+
+// 1b. Authenticated profile with plan and plan limits
+app.get('/api/me', requireAuth, (req, res) => {
+  res.json({ success: true, data: toProfile(req.user!) });
+});
+
+// 1c. Switch the plan manually (development/sandbox testing only)
+app.patch('/api/me/tier', requireAuth, async (req, res) => {
+  try {
+    if (process.env.NODE_ENV === 'production') {
+      return res
+        .status(403)
+        .json({ error: 'Manual tier switching is disabled in production.' });
+    }
+
+    const subscriptionTier = req.body?.subscriptionTier;
+    if (subscriptionTier !== 'free' && subscriptionTier !== 'premium') {
+      return res.status(400).json({
+        error: 'subscriptionTier must be either "free" or "premium".',
+      });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { subscriptionTier },
+    });
+
+    res.json({
+      success: true,
+      data: toProfile({
+        ...req.user!,
+        name: updated.name,
+        subscriptionTier: normalizeSubscriptionTier(updated.subscriptionTier),
+      }),
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to update the subscription tier.' });
   }
 });
 
@@ -204,6 +259,20 @@ app.post('/api/vehicles', requireAuth, async (req, res) => {
       return res
         .status(400)
         .json({ error: 'distanceUnit must be either "mi" or "km".' });
+    }
+
+    // Only creation is gated: owners above the limit keep full access to what they have
+    if (req.user!.subscriptionTier !== 'premium') {
+      const vehicleCount = await prisma.vehicle.count({
+        where: { userId: req.user!.id },
+      });
+      if (vehicleCount >= MAX_FREE_VEHICLES) {
+        return res.status(403).json({
+          error:
+            'Free plan is limited to 1 vehicle. Upgrade to Premium to add more vehicles.',
+          code: 'VEHICLE_LIMIT_REACHED',
+        });
+      }
     }
 
     const unit = normalizeUnit(distanceUnit);

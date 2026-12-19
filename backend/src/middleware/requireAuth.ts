@@ -2,9 +2,17 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+export type SubscriptionTier = 'free' | 'premium';
+
+export function normalizeSubscriptionTier(value?: string | null): SubscriptionTier {
+  return value === 'premium' ? 'premium' : 'free';
+}
+
 export interface AuthenticatedUser {
   id: string;
   email: string;
+  name: string | null;
+  subscriptionTier: SubscriptionTier;
 }
 
 declare global {
@@ -62,7 +70,7 @@ export function createRequireAuth(prisma: PrismaClient): RequestHandler {
       const metadata = authUser.user_metadata ?? {};
       const name: string | null = metadata.full_name || metadata.name || null;
 
-      await prisma.user.upsert({
+      const dbUser = await prisma.user.upsert({
         where: { id: authUser.id },
         create: { id: authUser.id, email: authUser.email, name },
         update: {
@@ -72,7 +80,13 @@ export function createRequireAuth(prisma: PrismaClient): RequestHandler {
         },
       });
 
-      req.user = { id: authUser.id, email: authUser.email };
+      // The upsert result already carries the tier, so no extra query per request
+      req.user = {
+        id: dbUser.id,
+        email: dbUser.email,
+        name: dbUser.name,
+        subscriptionTier: normalizeSubscriptionTier(dbUser.subscriptionTier),
+      };
       next();
     } catch (err) {
       console.error(err);

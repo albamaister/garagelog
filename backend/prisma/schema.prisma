@@ -9,23 +9,24 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(uuid())
-  email     String    @unique
-  name      String?
-  createdAt DateTime  @default(now())
-  vehicles  Vehicle[]
+  id               String    @id @default(uuid())
+  email            String    @unique
+  name             String?
+  subscriptionTier String    @default("free")
+  createdAt        DateTime  @default(now())
+  vehicles         Vehicle[]
 }
 
 model Vehicle {
-  id             String                @id @default(uuid())
+  id             String              @id @default(uuid())
   userId         String
   make           String
   model          String
   year           Int
   currentMileage Int
-  distanceUnit   String                @default("mi")
-  createdAt      DateTime              @default(now())
-  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  distanceUnit   String              @default("mi")
+  createdAt      DateTime            @default(now())
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   records        MaintenanceRecord[]
   intervals      ServiceInterval[]
 
@@ -35,9 +36,9 @@ model Vehicle {
 model MaintenanceRecord {
   id            String   @id @default(uuid())
   vehicleId     String
-  action        String   
-  part          String   
-  mileage       Int      
+  action        String
+  part          String
+  mileage       Int
   date          DateTime @default(now())
   isAiGenerated Boolean  @default(true)
   vehicle       Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
@@ -48,10 +49,10 @@ model MaintenanceRecord {
 model ServiceInterval {
   id              String  @id @default(uuid())
   vehicleId       String
-  part            String  
-  mileageInterval Int     
-  monthsInterval  Int     
+  part            String
+  mileageInterval Int
+  monthsInterval  Int
   vehicle         Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  
-  @@unique([vehicleId, part]) 
+
+  @@unique([vehicleId, part])
 }
