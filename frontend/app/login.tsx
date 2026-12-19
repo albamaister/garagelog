@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -7,6 +7,8 @@ import {
   TextInput,
   ScrollView,
   KeyboardAvoidingView,
+  Keyboard,
+  LayoutChangeEvent,
   ActivityIndicator,
   Platform,
 } from 'react-native';
@@ -21,6 +23,7 @@ type Mode = 'signIn' | 'signUp';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
+const IS_ANDROID = Platform.OS === 'android';
 
 // Maps Supabase Auth failures (and fetch failures) to localized messages
 function getAuthErrorMessage(error: unknown, t: TranslationDict): string {
@@ -57,6 +60,13 @@ export default function LoginScreen() {
   const { t, lang, toggleLang, signIn, signUp } = useApp();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const baseHeightRef = useRef(0);
+  const keyboardHeightRef = useRef(0);
+  const [containerHeight, setContainerHeight] = useState(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const [mode, setMode] = useState<Mode>('signIn');
   const [email, setEmail] = useState('');
@@ -67,6 +77,53 @@ export default function LoginScreen() {
   const [confirmationSent, setConfirmationSent] = useState(false);
 
   const isSignUp = mode === 'signUp';
+
+  // Auto-detect uncompensated keyboard height on Android (handles edge-to-edge pan and resize)
+  useEffect(() => {
+    if (!IS_ANDROID) return;
+
+    const showSub = Keyboard.addListener('keyboardDidShow', event => {
+      const nextHeight = event.endCoordinates.height;
+      keyboardHeightRef.current = nextHeight;
+      setKeyboardHeight(nextHeight);
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardHeightRef.current = 0;
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  const handleContainerLayout = (event: LayoutChangeEvent) => {
+    const nextHeight = event.nativeEvent.layout.height;
+    setContainerHeight(nextHeight);
+    if (keyboardHeightRef.current === 0 || nextHeight > baseHeightRef.current) {
+      baseHeightRef.current = nextHeight;
+    }
+  };
+
+  const androidShrink =
+    baseHeightRef.current > 0 && containerHeight > 0
+      ? Math.max(0, baseHeightRef.current - containerHeight)
+      : 0;
+  const effectiveKeyboardOffset =
+    IS_ANDROID && keyboardHeight > 0
+      ? Math.max(0, keyboardHeight - androidShrink)
+      : 0;
+  const keyboardOpen = IS_ANDROID && keyboardHeight > 0;
+
+  const handlePasswordFocus = () => {
+    if (!IS_ANDROID) return;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, 150);
+  };
 
   const switchMode = () => {
     setMode(isSignUp ? 'signIn' : 'signUp');
@@ -113,17 +170,8 @@ export default function LoginScreen() {
     }
   };
 
-  // Android already resizes the window above the keyboard (adjustResize); only iOS needs
-  // KeyboardAvoidingView
-  const Container = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
-  const containerProps =
-    Platform.OS === 'ios' ? ({ behavior: 'padding' } as const) : {};
-
-  return (
-    <Container
-      style={[styles.container, { paddingTop: insets.top }]}
-      {...containerProps}
-    >
+  const screenContent = (
+    <>
       {/* Dedicated top bar so scrolled content never passes underneath the toggle */}
       <View style={styles.topBar}>
         <Pressable style={styles.langBtn} onPress={toggleLang} hitSlop={12}>
@@ -133,9 +181,15 @@ export default function LoginScreen() {
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: insets.bottom + theme.spacing.lg },
+          keyboardOpen && styles.scrollKeyboardOpen,
+          {
+            paddingBottom: keyboardOpen
+              ? theme.spacing.md
+              : insets.bottom + theme.spacing.lg,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -226,6 +280,7 @@ export default function LoginScreen() {
                 autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 textContentType={isSignUp ? 'newPassword' : 'password'}
                 returnKeyType="done"
+                onFocus={handlePasswordFocus}
                 onSubmitEditing={handleSubmit}
                 editable={!loading}
               />
@@ -276,7 +331,33 @@ export default function LoginScreen() {
           <Text style={styles.terms}>{t.login.terms}</Text>
         </Animated.View>
       </ScrollView>
-    </Container>
+    </>
+  );
+
+  if (Platform.OS === 'ios') {
+    return (
+      <KeyboardAvoidingView
+        style={[styles.container, { paddingTop: insets.top }]}
+        behavior="padding"
+      >
+        {screenContent}
+      </KeyboardAvoidingView>
+    );
+  }
+
+  return (
+    <View
+      onLayout={handleContainerLayout}
+      style={[
+        styles.container,
+        {
+          paddingTop: insets.top,
+          paddingBottom: effectiveKeyboardOffset,
+        },
+      ]}
+    >
+      {screenContent}
+    </View>
   );
 }
 
@@ -306,6 +387,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: theme.spacing.lg,
     paddingTop: theme.spacing.sm,
+  },
+  scrollKeyboardOpen: {
+    justifyContent: 'flex-start',
   },
   header: {
     alignItems: 'center',

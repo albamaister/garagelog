@@ -1,4 +1,4 @@
-import React, { ReactNode, useEffect, useState } from 'react';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -7,6 +7,7 @@ import {
   Pressable,
   KeyboardAvoidingView,
   Keyboard,
+  LayoutChangeEvent,
   Platform,
 } from 'react-native';
 import { X } from 'lucide-react-native';
@@ -35,22 +36,31 @@ export function AppModal({
   const isSheet = variant === 'sheet';
   const isBare = variant === 'bare';
   const insets = useSafeAreaInsets();
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
-  // Android already resizes the modal window above the keyboard, so no keyboard offset is
-  // applied there. Visibility alone decides how much bottom padding the sheet needs.
+  const baseHeightRef = useRef(0);
+  const keyboardHeightRef = useRef(0);
+  const [overlayHeight, setOverlayHeight] = useState(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  // Track keyboard height on Android and compensate only for whatever the OS did not resize
   useEffect(() => {
     if (!IS_ANDROID) return;
     if (!visible) {
-      setKeyboardVisible(false);
+      keyboardHeightRef.current = 0;
+      setKeyboardHeight(0);
+      baseHeightRef.current = 0;
+      setOverlayHeight(0);
       return;
     }
 
-    const showSub = Keyboard.addListener('keyboardDidShow', () => {
-      setKeyboardVisible(true);
+    const showSub = Keyboard.addListener('keyboardDidShow', event => {
+      const nextHeight = event.endCoordinates.height;
+      keyboardHeightRef.current = nextHeight;
+      setKeyboardHeight(nextHeight);
     });
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setKeyboardVisible(false);
+      keyboardHeightRef.current = 0;
+      setKeyboardHeight(0);
     });
 
     return () => {
@@ -59,26 +69,58 @@ export function AppModal({
     };
   }, [visible]);
 
-  const keyboardOpen = IS_ANDROID && keyboardVisible;
+  const handleOverlayLayout = (event: LayoutChangeEvent) => {
+    const nextHeight = event.nativeEvent.layout.height;
+    setOverlayHeight(nextHeight);
+    if (keyboardHeightRef.current === 0 || nextHeight > baseHeightRef.current) {
+      baseHeightRef.current = nextHeight;
+    }
+  };
+
+  const androidShrink =
+    baseHeightRef.current > 0 && overlayHeight > 0
+      ? Math.max(0, baseHeightRef.current - overlayHeight)
+      : 0;
+  const effectiveKeyboardOffset =
+    IS_ANDROID && keyboardHeight > 0
+      ? Math.max(0, keyboardHeight - androidShrink)
+      : 0;
+  const keyboardOpen = IS_ANDROID && keyboardHeight > 0;
+
+  const topMargin = insets.top + 16;
+  const availableSheetHeight =
+    overlayHeight > 0 ? overlayHeight - topMargin - effectiveKeyboardOffset : 0;
 
   const sheetStyle = {
     paddingBottom: keyboardOpen
-      ? theme.spacing.md
+      ? Math.max(48, insets.bottom + theme.spacing.xl)
       : Math.max(theme.spacing.lg, insets.bottom + theme.spacing.md),
+    ...(IS_ANDROID && overlayHeight > 0
+      ? {
+          maxHeight: keyboardOpen
+            ? Math.max(220, availableSheetHeight)
+            : Math.round(overlayHeight * 0.85),
+        }
+      : null),
   };
 
   const overlayStyle = [
     styles.overlay,
     isSheet ? styles.overlaySheet : styles.overlayCenter,
-    // Keep the sheet clear of the status bar when it grows tall
-    isSheet && { paddingTop: insets.top + 16 },
+    // Keep sheet and lifted centered modals clear of the status bar
+    (isSheet || keyboardOpen) && { paddingTop: topMargin },
+    effectiveKeyboardOffset > 0 && { paddingBottom: effectiveKeyboardOffset },
   ];
 
   const content = isBare ? (
     children
   ) : (
     <View
-      style={[styles.container, isSheet ? styles.sheet : styles.card, isSheet && sheetStyle]}
+      style={[
+        styles.container,
+        isSheet ? styles.sheet : styles.card,
+        isSheet && sheetStyle,
+      ]}
     >
       {title && (
         <View style={styles.header}>
@@ -102,7 +144,9 @@ export function AppModal({
       }}
     >
       {IS_ANDROID ? (
-        <View style={overlayStyle}>{content}</View>
+        <View style={overlayStyle} onLayout={handleOverlayLayout}>
+          {content}
+        </View>
       ) : (
         <KeyboardAvoidingView style={overlayStyle} behavior="padding">
           {content}

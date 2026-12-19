@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   scroll: {
     paddingHorizontal: theme.spacing.lg,
     paddingTop: theme.spacing.xs,
-    paddingBottom: theme.spacing.xxl + 20,
+    paddingBottom: theme.spacing.lg,
   },
   header: {
     flexDirection: 'row',
@@ -174,11 +174,6 @@ const styles = StyleSheet.create({
   loadingWrap: {
     paddingVertical: theme.spacing.xxl * 2,
     alignItems: 'center',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
   },
   mileageRow: {
     marginTop: theme.spacing.md,
@@ -203,8 +198,9 @@ const styles = StyleSheet.create({
   micSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: theme.spacing.lg + theme.spacing.xs,
-    gap: theme.spacing.md,
+    paddingTop: theme.spacing.xl,
+    paddingBottom: theme.spacing.md,
+    gap: theme.spacing.xl,
   },
   micLabel: {
     fontFamily: theme.typography.fontFamily.medium,

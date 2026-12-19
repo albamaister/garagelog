@@ -13,7 +13,7 @@ import { formatPart, formatAlertSummary } from '@/utils/formatMaintenance';
 import { buildAmazonPartUrl, buildNearbyMechanicsUrl } from '@/utils/affiliateLinks';
 
 export function MaintenanceAlertCard() {
-  const { t, lang, distanceUnit, alerts, selectedVehicle } = useApp();
+  const { lang, distanceUnit, alerts, selectedVehicle } = useApp();
 
   const urgentAlerts = alerts.filter(
     a => a.status === 'overdue' || a.status === 'due_soon'
@@ -44,6 +44,9 @@ export function MaintenanceAlertCard() {
           : `${summaryText} · +${extraCount} more in your schedule`
         : summaryText;
 
+    const amazonLabel = lang === 'es' ? 'Ver en Amazon' : 'Shop Amazon';
+    const shopsLabel = lang === 'es' ? 'Talleres cerca' : 'Nearby shops';
+
     const handleOpenAmazon = () => {
       Linking.openURL(buildAmazonPartUrl(selectedVehicle, topAlert.part));
     };
@@ -70,16 +73,16 @@ export function MaintenanceAlertCard() {
 
         <View style={styles.actions}>
           <Pressable style={styles.affiliateButton} onPress={handleOpenAmazon}>
-            <ExternalLink
-              color={theme.colors.accent[600]}
-              size={15}
-              strokeWidth={2}
-            />
-            <Text style={styles.affiliateText}>{t.home.viewPartsAmazon}</Text>
+            <ExternalLink color="#5C3D00" size={14} strokeWidth={2.2} />
+            <Text style={styles.affiliateText} numberOfLines={1}>
+              {amazonLabel}
+            </Text>
           </Pressable>
           <Pressable style={styles.shopButton} onPress={handleFindShops}>
-            <MapPin color={theme.colors.primary[600]} size={15} strokeWidth={2} />
-            <Text style={styles.shopText}>{t.home.findShopsNearby}</Text>
+            <MapPin color={theme.colors.primary[600]} size={14} strokeWidth={2.2} />
+            <Text style={styles.shopText} numberOfLines={1}>
+              {shopsLabel}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -146,7 +149,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: theme.colors.accent[50],
     borderRadius: theme.radius.lg,
-    padding: theme.spacing.md + 2,
+    padding: theme.spacing.md,
     borderWidth: 1,
     borderColor: '#FDE68A',
     ...theme.shadows.sm,
@@ -166,7 +169,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     gap: theme.spacing.md,
-    marginBottom: theme.spacing.md,
+    marginBottom: theme.spacing.sm + 4,
   },
   statusRow: {
     flexDirection: 'row',
@@ -205,13 +208,16 @@ const styles = StyleSheet.create({
     color: theme.colors.gray600,
   },
   actions: {
+    flexDirection: 'row',
     gap: theme.spacing.sm,
   },
   affiliateButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: theme.spacing.sm,
+    gap: 6,
+    paddingHorizontal: theme.spacing.sm,
     paddingVertical: theme.spacing.sm + 2,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.accent[400],
@@ -219,14 +225,16 @@ const styles = StyleSheet.create({
   },
   affiliateText: {
     fontFamily: theme.typography.fontFamily.semibold,
-    fontSize: theme.typography.fontSize.sm,
+    fontSize: 13,
     color: '#5C3D00',
   },
   shopButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: theme.spacing.sm,
+    gap: 6,
+    paddingHorizontal: theme.spacing.sm,
     paddingVertical: theme.spacing.sm + 2,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.white,
@@ -235,7 +243,7 @@ const styles = StyleSheet.create({
   },
   shopText: {
     fontFamily: theme.typography.fontFamily.medium,
-    fontSize: theme.typography.fontSize.sm,
+    fontSize: 13,
     color: theme.colors.primary[600],
   },
 });
