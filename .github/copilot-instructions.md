@@ -18,6 +18,7 @@ GarageLog is a cross-platform mobile vehicle maintenance app focused on extreme 
   - **NEVER** downgrade or change the `expo` SDK version unless explicitly asked.
   - Install Expo/RN packages with `npx expo install <pkg>` (append `-- --legacy-peer-deps` if npm throws `ERESOLVE`).
   - Do **NOT** create `babel.config.js` (not needed in this Expo setup).
+  - **Native testing runs on an EAS Development Build** (not Expo Go): start Metro with `npx expo start --dev-client` (or `npm run start:dev`). Android package / iOS bundle identifier: `com.albamaister.garagelog`; deep-link scheme: `garagelog://`. Build profiles live in `frontend/eas.json` (`development` and `preview` produce an APK). `expo-dev-client`, `expo-notifications`, and `expo-web-browser` are pre-installed for local notifications and Supabase OAuth deep linking; adding any new native module requires a new EAS build.
   - Use `useSafeAreaInsets` from `react-native-safe-area-context` for screen top/bottom spacing instead of React Native's `SafeAreaView`.
   - API base URL comes from `process.env.EXPO_PUBLIC_API_URL` in `frontend/.env`. Supabase config comes from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
   - The HTTP client lives in `frontend/service/api.ts` (singular). Every request sends `Authorization: Bearer <token>`, times out after 10 seconds (the audio upload has its own 30-second timeout), and a 401 throws `UnauthorizedError` so the app signs out cleanly.
