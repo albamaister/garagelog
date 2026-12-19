@@ -1,0 +1,26 @@
+# Technical Debt & Pre-Production Checklist
+
+Deferred items that must not be lost before launch. Tick them off as they are resolved.
+
+## 1. Security & Pre-Production Blockers
+
+- [ ] Set `NODE_ENV=production` in the deployed backend so `PATCH /api/me/tier` is blocked, then remove the dev endpoint completely once RevenueCat + webhooks are live.
+- [ ] Replace the sandbox `PaywallModal` / `updateDevTier` flow with real in-app purchases (RevenueCat / Google Play Billing / App Store) during the EAS Development Build phase.
+- [ ] Re-enable **Confirm email** in Supabase Auth and configure a custom SMTP provider (Supabase's built-in SMTP has strict hourly limits).
+- [ ] Reject negative mileage (`< 0`) in `POST /api/vehicles/:vehicleId/maintenance`, matching `PATCH /api/vehicles/:vehicleId/mileage`.
+- [ ] Make the Free vehicle limit check and the vehicle creation atomic in `POST /api/vehicles` to prevent concurrent-request bypasses.
+
+## 2. Configuration & Tooling
+
+- [ ] Update `backend/tsconfig.json` (`"module": "CommonJS"` -> `"Node16"`) so a plain `npx tsc --noEmit` passes without `TS5110`.
+- [ ] Resolve the deprecated `baseUrl` (`TS5101`) in `frontend/tsconfig.json`, or add `"ignoreDeprecations": "6.0"`.
+- [ ] Deploy the backend (or reserve a static LAN IP) to stop updating `EXPO_PUBLIC_API_URL` whenever DHCP reassigns the dev PC's IP.
+- [ ] Set a real `EXPO_PUBLIC_AMAZON_AFFILIATE_TAG` in `frontend/.env`.
+
+## 3. Product Polish & Future Architecture
+
+- [ ] Replace the placeholder price `$4.99 / month` in `frontend/constants/translations.ts` with real pricing (or dynamic RevenueCat Offerings).
+- [ ] Test back-to-back modal transitions (`VehicleSelector` / `VehicleFormModal` -> `PaywallModal`) on a physical iOS device; add a brief transition delay or a single modal host if iOS drops the second modal.
+- [ ] Delete the temporary `.m4a` recording files in a `finally` block (`file.delete()`) after `parseMaintenanceAudio()` completes.
+- [ ] Remove the unused `frontend/constants/vehicles.ts` (`mockVehicles`) once confirmed dead code.
+- [ ] Consider migrating `AppContext.tsx` server state to **TanStack Query + Zustand** when adding offline support or instant cached switching across many vehicles.

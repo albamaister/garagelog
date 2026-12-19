@@ -7,6 +7,7 @@ import {
   Pressable,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import {
   FileText,
@@ -14,12 +15,24 @@ import {
   Package,
   Gauge,
   ChevronRight,
+  Download,
+  Share2,
+  Eye,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { MaintenanceRecord } from '@/types';
 import { formatAction, formatPart } from '@/utils/formatMaintenance';
+import {
+  PdfReportParams,
+  previewMaintenancePdf,
+  saveMaintenancePdfToDevice,
+  shareMaintenancePdf,
+} from '@/utils/pdfReport';
+import { AppModal } from '@/components/AppModal';
+
+type ExportAction = 'save' | 'share' | 'preview';
 import { VehicleFormModal } from '@/components/VehicleFormModal';
 import { EmptyVehicles } from '@/components/EmptyVehicles';
 import { LoadErrorCard } from '@/components/LoadErrorCard';
@@ -31,6 +44,8 @@ export default function HistoryScreen() {
     tier,
     openPaywall,
     records,
+    alerts,
+    distanceUnit,
     vehicles,
     vehiclesLoaded,
     vehiclesError,
@@ -40,14 +55,61 @@ export default function HistoryScreen() {
   } = useApp();
   const insets = useSafeAreaInsets();
   const [createVisible, setCreateVisible] = useState(false);
+  const [exportSheetVisible, setExportSheetVisible] = useState(false);
+  const [activeExportAction, setActiveExportAction] = useState<ExportAction | null>(
+    null
+  );
+
+  const isAndroid = Platform.OS === 'android';
 
   const handleExportPdf = () => {
     if (tier !== 'premium') {
       openPaywall('pdf');
       return;
     }
-    // Placeholder until the PDF generation is connected
-    Alert.alert(t.history.pdfSoonTitle, t.history.pdfSoonMessage);
+    if (!selectedVehicle) return;
+    setExportSheetVisible(true);
+  };
+
+  const runExportAction = async (action: ExportAction) => {
+    if (activeExportAction !== null || !selectedVehicle) return;
+
+    const params: PdfReportParams = {
+      vehicle: selectedVehicle,
+      records,
+      alerts,
+      lang,
+      distanceUnit,
+      shareDialogTitle: t.history.pdfShareTitle,
+    };
+
+    setActiveExportAction(action);
+    try {
+      if (action === 'save') {
+        const result = await saveMaintenancePdfToDevice(params);
+        // A cancelled folder picker keeps the sheet open without any message
+        if (result.saved) {
+          setExportSheetVisible(false);
+          if (isAndroid) {
+            Alert.alert(
+              t.history.pdfSavedTitle,
+              t.history.pdfSavedMessage.replace('{file}', result.fileName)
+            );
+          }
+        }
+      } else if (action === 'share') {
+        await shareMaintenancePdf(params);
+        setExportSheetVisible(false);
+      } else {
+        await previewMaintenancePdf(params);
+        setExportSheetVisible(false);
+      }
+    } catch (error) {
+      console.error('PDF export failed:', error);
+      Alert.alert(t.history.pdfErrorTitle, t.history.pdfErrorMessage);
+    } finally {
+      setActiveExportAction(null);
+    }
   };
 
   return (
@@ -143,12 +205,82 @@ export default function HistoryScreen() {
         </View>
       )}
 
+      <AppModal
+        visible={exportSheetVisible}
+        onClose={() => setExportSheetVisible(false)}
+        variant="sheet"
+        title={t.history.pdfExportTitle}
+        disableClose={activeExportAction !== null}
+      >
+        {isAndroid && (
+          <>
+            <ExportRow
+              icon={<Download color={theme.colors.primary[500]} size={20} strokeWidth={2} />}
+              title={t.history.pdfSaveTitle}
+              subtitle={t.history.pdfSaveSubtitle}
+              loading={activeExportAction === 'save'}
+              disabled={activeExportAction !== null}
+              onPress={() => void runExportAction('save')}
+            />
+            <View style={styles.exportDivider} />
+          </>
+        )}
+        <ExportRow
+          icon={<Share2 color={theme.colors.primary[500]} size={20} strokeWidth={2} />}
+          title={isAndroid ? t.history.pdfShareAction : t.history.pdfShareFilesAction}
+          subtitle={isAndroid ? t.history.pdfShareSubtitle : t.history.pdfShareFilesSubtitle}
+          loading={activeExportAction === 'share'}
+          disabled={activeExportAction !== null}
+          onPress={() => void runExportAction('share')}
+        />
+        <View style={styles.exportDivider} />
+        <ExportRow
+          icon={<Eye color={theme.colors.primary[500]} size={20} strokeWidth={2} />}
+          title={t.history.pdfPreviewTitle}
+          subtitle={t.history.pdfPreviewSubtitle}
+          loading={activeExportAction === 'preview'}
+          disabled={activeExportAction !== null}
+          onPress={() => void runExportAction('preview')}
+        />
+      </AppModal>
+
       <VehicleFormModal
         visible={createVisible}
         mode="create"
         onClose={() => setCreateVisible(false)}
       />
     </View>
+  );
+}
+
+function ExportRow({
+  icon,
+  title,
+  subtitle,
+  loading,
+  disabled,
+  onPress,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  subtitle: string;
+  loading: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      style={[styles.exportRow, disabled && !loading && styles.exportRowDisabled]}
+      onPress={onPress}
+      disabled={disabled}
+    >
+      <View style={styles.exportIconWrap}>{icon}</View>
+      <View style={styles.exportTextWrap}>
+        <Text style={styles.exportRowTitle}>{title}</Text>
+        <Text style={styles.exportRowSubtitle}>{subtitle}</Text>
+      </View>
+      {loading && <ActivityIndicator color={theme.colors.primary[500]} size="small" />}
+    </Pressable>
   );
 }
 
@@ -245,6 +377,41 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary[500],
     marginBottom: theme.spacing.lg,
     ...theme.shadows.md,
+  },
+  exportRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+  },
+  exportRowDisabled: {
+    opacity: 0.5,
+  },
+  exportIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primary[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exportTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  exportRowTitle: {
+    fontFamily: theme.typography.fontFamily.semibold,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.gray900,
+  },
+  exportRowSubtitle: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray500,
+  },
+  exportDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: theme.colors.gray200,
   },
   pdfLeft: {
     flexDirection: 'row',

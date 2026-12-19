@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Language } from '@/types';
 
 const DEFAULT_AMAZON_DOMAIN = 'www.amazon.com';
@@ -28,5 +29,11 @@ export function buildAmazonPartUrl(
 
 export function buildNearbyMechanicsUrl(lang: Language): string {
   const query = lang === 'es' ? 'taller mecanico automotriz' : 'auto repair shop';
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  const encodedQuery = encodeURIComponent(query);
+
+  // iOS opens Apple Maps natively; other platforms use Google Maps
+  if (Platform.OS === 'ios') {
+    return `https://maps.apple.com/?q=${encodedQuery}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodedQuery}`;
 }
