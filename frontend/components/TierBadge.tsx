@@ -9,7 +9,7 @@ interface TierBadgeProps {
 }
 
 export function TierBadge({ onPress }: TierBadgeProps) {
-  const { t, tier } = useApp();
+  const { t, tier, openPaywall } = useApp();
 
   if (tier === 'premium') {
     return (
@@ -21,7 +21,13 @@ export function TierBadge({ onPress }: TierBadgeProps) {
   }
 
   return (
-    <Pressable style={styles.badge} onPress={onPress}>
+    <Pressable
+      style={styles.badge}
+      onPress={() => {
+        onPress?.();
+        openPaywall('upgrade');
+      }}
+    >
       <Lock color={theme.colors.gray500} size={12} strokeWidth={2} />
       <Text style={styles.badgeText}>{t.home.upgradePremium}</Text>
     </Pressable>

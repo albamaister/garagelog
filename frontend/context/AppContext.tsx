@@ -18,7 +18,10 @@ import {
   createVehicle,
   deleteVehicle,
   getMaintenanceHistory,
+  getMe,
   getVehicles,
+  updateDevTier,
+  ApiUserProfile,
   updateServiceInterval,
   updateVehicle,
   updateVehicleMileage,
@@ -30,6 +33,9 @@ import {
 } from '@/service/api';
 
 const SELECTED_VEHICLE_KEY = 'selectedVehicleId';
+const DEFAULT_MAX_FREE_VEHICLES = 1;
+
+export type PaywallReason = 'vehicles' | 'pdf' | 'upgrade';
 
 export interface AuthUser {
   id: string;
@@ -56,7 +62,14 @@ interface AppState {
 
   // Subscription
   tier: SubscriptionTier;
-  upgrade: () => void;
+  maxFreeVehicles: number;
+  canAddVehicle: boolean;
+  updateTier: (nextTier: SubscriptionTier) => Promise<void>;
+  upgrade: () => Promise<void>;
+  paywallVisible: boolean;
+  paywallReason: PaywallReason;
+  openPaywall: (reason?: PaywallReason) => void;
+  closePaywall: () => void;
 
   // Vehicles and unit preference
   vehicles: Vehicle[];
@@ -122,6 +135,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [tier, setTier] = useState<SubscriptionTier>('free');
+  const [maxFreeVehicles, setMaxFreeVehicles] = useState(DEFAULT_MAX_FREE_VEHICLES);
+  const [paywallVisible, setPaywallVisible] = useState(false);
+  const [paywallReason, setPaywallReason] = useState<PaywallReason>('upgrade');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
   const [vehiclesError, setVehiclesError] = useState(false);
@@ -142,7 +158,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setLang(prev => (prev === 'es' ? 'en' : 'es'));
   }, []);
 
-  const upgrade = useCallback(() => setTier('premium'), []);
+  const applyProfile = useCallback((profile: ApiUserProfile) => {
+    setTier(profile.subscriptionTier === 'premium' ? 'premium' : 'free');
+    setMaxFreeVehicles(profile.limits?.maxFreeVehicles ?? DEFAULT_MAX_FREE_VEHICLES);
+  }, []);
+
+  const openPaywall = useCallback((reason: PaywallReason = 'upgrade') => {
+    setPaywallReason(reason);
+    setPaywallVisible(true);
+  }, []);
+
+  const closePaywall = useCallback(() => setPaywallVisible(false), []);
 
   const clearMaintenanceData = useCallback(() => {
     setRecords([]);
@@ -158,6 +184,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setVehicles([]);
     setVehiclesLoaded(false);
     setVehiclesError(false);
+    setTier('free');
+    setMaxFreeVehicles(DEFAULT_MAX_FREE_VEHICLES);
+    setPaywallVisible(false);
     setSelectedVehicleId('');
     clearMaintenanceData();
     setDistanceUnit('mi');
@@ -307,9 +336,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // loader again cannot hide real data and avoids flashing the empty state mid-retry
     setVehiclesLoaded(false);
     try {
-      const apiVehicles = await getVehicles();
+      // The plan comes from the backend too, so it stays in sync on sign-in and refresh
+      const [apiVehicles, profile] = await Promise.all([getVehicles(), getMe()]);
       if (requestId !== requestIdRef.current) return;
 
+      applyProfile(profile);
       const mapped = apiVehicles.map(mapVehicle);
       setVehicles(mapped);
       setVehiclesLoaded(true);
@@ -346,7 +377,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       setLoadingRecords(false);
     }
-  }, [clearMaintenanceData, handleSyncError, loadSnapshot]);
+  }, [applyProfile, clearMaintenanceData, handleSyncError, loadSnapshot]);
+
+  const updateTier = useCallback(
+    async (nextTier: SubscriptionTier) => {
+      try {
+        const profile = await updateDevTier(nextTier);
+        applyProfile(profile);
+      } catch (error) {
+        handleSyncError(error, 'Failed to update the subscription tier');
+        throw error;
+      }
+    },
+    [applyProfile, handleSyncError]
+  );
+
+  const upgrade = useCallback(() => updateTier('premium'), [updateTier]);
 
   // Fetch data only while a session exists; re-runs when a different user signs in
   const userId = user?.id ?? null;
@@ -542,7 +588,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     signUp,
     logout,
     tier,
+    maxFreeVehicles,
+    canAddVehicle: tier === 'premium' || vehicles.length < maxFreeVehicles,
+    updateTier,
     upgrade,
+    paywallVisible,
+    paywallReason,
+    openPaywall,
+    closePaywall,
     vehicles,
     selectedVehicleId,
     selectVehicle,

@@ -12,11 +12,25 @@ const LANGUAGE_OPTIONS: { value: Language; label: string }[] = [
 ];
 
 export default function AccountScreen() {
-  const { t, lang, setLang, user, tier, upgrade, logout } = useApp();
+  const { t, lang, setLang, user, tier, openPaywall, updateTier, logout } = useApp();
   const insets = useSafeAreaInsets();
   const [signingOut, setSigningOut] = useState(false);
+  const [switchingTier, setSwitchingTier] = useState(false);
 
   const isPremium = tier === 'premium';
+
+  // Development only: lets the Freemium locks be tested repeatedly
+  const handleDevSwitchToFree = async () => {
+    if (switchingTier) return;
+    setSwitchingTier(true);
+    try {
+      await updateTier('free');
+    } catch (error) {
+      console.error('Dev tier switch failed:', error);
+    } finally {
+      setSwitchingTier(false);
+    }
+  };
 
   const handleSignOut = async () => {
     if (signingOut) return;
@@ -59,7 +73,7 @@ export default function AccountScreen() {
               </Text>
             </View>
             {!isPremium && (
-              <Pressable onPress={upgrade} hitSlop={8}>
+              <Pressable onPress={() => openPaywall('upgrade')} hitSlop={8}>
                 <Text style={styles.upgradeLink}>{t.home.upgradePremium}</Text>
               </Pressable>
             )}
@@ -87,6 +101,20 @@ export default function AccountScreen() {
             })}
           </View>
         </View>
+
+        {__DEV__ && isPremium && (
+          <Pressable
+            style={[styles.devButton, switchingTier && styles.disabled]}
+            onPress={handleDevSwitchToFree}
+            disabled={switchingTier}
+          >
+            {switchingTier ? (
+              <ActivityIndicator color={theme.colors.gray500} size="small" />
+            ) : (
+              <Text style={styles.devButtonText}>{t.account.devSwitchToFree}</Text>
+            )}
+          </Pressable>
+        )}
 
         {/* Sign out */}
         <Pressable
@@ -216,6 +244,20 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: theme.colors.primary[500],
+  },
+  devButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: theme.spacing.sm + 2,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.gray300,
+  },
+  devButtonText: {
+    fontFamily: theme.typography.fontFamily.medium,
+    fontSize: theme.typography.fontSize.xs,
+    color: theme.colors.gray500,
   },
   signOutButton: {
     flexDirection: 'row',

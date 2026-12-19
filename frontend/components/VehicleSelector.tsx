@@ -8,7 +8,7 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { ChevronDown, Check, Pencil, Trash2, Plus } from 'lucide-react-native';
+import { ChevronDown, Check, Pencil, Trash2, Plus, Lock } from 'lucide-react-native';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { UnauthorizedError } from '@/service/api';
@@ -20,8 +20,16 @@ import { VehicleFormModal } from './VehicleFormModal';
 type ModalState = 'none' | 'selector' | 'create' | 'edit';
 
 export function VehicleSelector() {
-  const { t, vehicles, selectedVehicle, selectVehicle, removeVehicle, distanceUnit } =
-    useApp();
+  const {
+    t,
+    vehicles,
+    selectedVehicle,
+    selectVehicle,
+    removeVehicle,
+    distanceUnit,
+    canAddVehicle,
+    openPaywall,
+  } = useApp();
   const [modal, setModal] = useState<ModalState>('none');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -43,6 +51,16 @@ export function VehicleSelector() {
   const handleSelect = (vehicle: Vehicle) => {
     selectVehicle(vehicle.id);
     closeModal();
+  };
+
+  const handleAdd = () => {
+    if (!canAddVehicle) {
+      // Close the sheet first so two modals are never open at once
+      closeModal();
+      openPaywall('vehicles');
+      return;
+    }
+    setModal('create');
   };
 
   const handleEdit = (vehicle: Vehicle) => {
@@ -126,11 +144,14 @@ export function VehicleSelector() {
 
         <Pressable
           style={[styles.addButton, busy && styles.disabled]}
-          onPress={() => setModal('create')}
+          onPress={handleAdd}
           disabled={busy}
         >
           <Plus color={theme.colors.white} size={18} strokeWidth={2.5} />
           <Text style={styles.addText}>{t.vehicles.addVehicle}</Text>
+          {!canAddVehicle && (
+            <Lock color={theme.colors.accent[400]} size={14} strokeWidth={2.4} />
+          )}
         </Pressable>
       </AppModal>
 

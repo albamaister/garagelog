@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
-import { DistanceUnit, UnauthorizedError } from '@/service/api';
+import { DistanceUnit, UnauthorizedError, VehicleLimitError } from '@/service/api';
 import { Vehicle } from '@/types';
 import { AppModal } from './AppModal';
 
@@ -32,7 +32,7 @@ export function VehicleFormModal({
   vehicle,
   onClose,
 }: VehicleFormModalProps) {
-  const { t, addVehicle, editVehicle } = useApp();
+  const { t, addVehicle, editVehicle, openPaywall } = useApp();
   const isEdit = mode === 'edit';
 
   const [make, setMake] = useState('');
@@ -116,6 +116,12 @@ export function VehicleFormModal({
       }
       onClose();
     } catch (error) {
+      if (error instanceof VehicleLimitError) {
+        // Server-side fallback: the plan limit was hit, so close the form and show the paywall
+        onClose();
+        openPaywall('vehicles');
+        return;
+      }
       if (error instanceof UnauthorizedError) {
         // The context is already signing out; the auth guard takes over
         onClose();

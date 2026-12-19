@@ -10,6 +10,7 @@ import {
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { formatPart, formatAlertSummary } from '@/utils/formatMaintenance';
+import { buildAmazonPartUrl, buildNearbyMechanicsUrl } from '@/utils/affiliateLinks';
 
 export function MaintenanceAlertCard() {
   const { t, lang, distanceUnit, alerts, selectedVehicle } = useApp();
@@ -44,16 +45,11 @@ export function MaintenanceAlertCard() {
         : summaryText;
 
     const handleOpenAmazon = () => {
-      const vehicleName = selectedVehicle?.model ?? '';
-      const query = encodeURIComponent(`${vehicleName} ${topAlert.part}`.trim());
-      Linking.openURL(`https://www.amazon.com/s?k=${query}`);
+      Linking.openURL(buildAmazonPartUrl(selectedVehicle, topAlert.part));
     };
 
     const handleFindShops = () => {
-      const query = encodeURIComponent(
-        lang === 'es' ? 'taller mecánico cerca de mí' : 'auto repair shop near me'
-      );
-      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
+      Linking.openURL(buildNearbyMechanicsUrl(lang));
     };
 
     return (

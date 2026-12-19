@@ -6,6 +6,7 @@ import {
   FlatList,
   Pressable,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import {
   FileText,
@@ -28,7 +29,7 @@ export default function HistoryScreen() {
     t,
     lang,
     tier,
-    upgrade,
+    openPaywall,
     records,
     vehicles,
     vehiclesLoaded,
@@ -39,6 +40,15 @@ export default function HistoryScreen() {
   } = useApp();
   const insets = useSafeAreaInsets();
   const [createVisible, setCreateVisible] = useState(false);
+
+  const handleExportPdf = () => {
+    if (tier !== 'premium') {
+      openPaywall('pdf');
+      return;
+    }
+    // Placeholder until the PDF generation is connected
+    Alert.alert(t.history.pdfSoonTitle, t.history.pdfSoonMessage);
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -75,7 +85,7 @@ export default function HistoryScreen() {
       {vehiclesLoaded && vehicles.length > 0 && (
         <View style={styles.content}>
           {/* PDF export button */}
-          <Pressable style={styles.pdfButton} onPress={upgrade}>
+          <Pressable style={styles.pdfButton} onPress={handleExportPdf}>
             <View style={styles.pdfLeft}>
               <View style={styles.pdfIconWrap}>
                 <FileText color={theme.colors.white} size={20} strokeWidth={2} />

@@ -66,6 +66,8 @@ export const translations = {
       exportPdf: 'Exportar Reporte Certificado (PDF)',
       locked: 'Premium',
       price: '$4.99',
+      pdfSoonTitle: 'Exportación a PDF',
+      pdfSoonMessage: 'La exportación del reporte en PDF se conectará en el siguiente paso.',
       noRecords: 'No hay registros aún',
       mileage: 'Km',
     },
@@ -118,6 +120,25 @@ export const translations = {
       historyNoVehiclesSubtitle:
         'Agrega un vehículo para ver su historial de mantenimiento.',
     },
+    // Paywall
+    paywall: {
+      vehiclesTitle: 'Más vehículos con Premium',
+      vehiclesSubtitle:
+        'El plan Gratuito incluye {max} vehículo. Premium desbloquea vehículos ilimitados.',
+      pdfTitle: 'Reporte PDF con Premium',
+      pdfSubtitle:
+        'Los reportes de mantenimiento en PDF, listos para la reventa, están incluidos en Premium.',
+      upgradeTitle: 'GarageLog Premium',
+      upgradeSubtitle:
+        'Lleva el mantenimiento de todos tus vehículos al siguiente nivel.',
+      benefitVehicles: 'Vehículos ilimitados',
+      benefitPdf: 'Reportes de mantenimiento en PDF listos para la reventa',
+      benefitReminders: 'Recordatorios preventivos proactivos',
+      priceLabel: '$4.99 al mes',
+      cta: 'Mejorar a Premium',
+      devNote: 'Modo de pruebas: no se realiza ningún cobro real.',
+      errorGeneric: 'No se pudo activar Premium. Intenta de nuevo.',
+    },
     // Account modal
     account: {
       accountTitle: 'Mi cuenta',
@@ -126,6 +147,7 @@ export const translations = {
       freePlan: 'Gratuito',
       premiumPlan: 'Premium',
       signOut: 'Cerrar sesión',
+      devSwitchToFree: 'Dev: Volver a Free',
       preferences: 'Preferencias',
       language: 'Idioma',
     },
@@ -202,6 +224,8 @@ export const translations = {
       exportPdf: 'Export Certified Report (PDF)',
       locked: 'Premium',
       price: '$4.99',
+      pdfSoonTitle: 'PDF export',
+      pdfSoonMessage: 'PDF report export will be connected in the next step.',
       noRecords: 'No records yet',
       mileage: 'mi',
     },
@@ -251,6 +275,24 @@ export const translations = {
       historyNoVehiclesSubtitle:
         'Add a vehicle to see its maintenance history.',
     },
+    paywall: {
+      vehiclesTitle: 'More vehicles with Premium',
+      vehiclesSubtitle:
+        'The Free plan includes {max} vehicle. Premium unlocks unlimited vehicles.',
+      pdfTitle: 'PDF report with Premium',
+      pdfSubtitle:
+        'Resale-ready PDF maintenance reports are included in Premium.',
+      upgradeTitle: 'GarageLog Premium',
+      upgradeSubtitle:
+        'Take the maintenance of all your vehicles to the next level.',
+      benefitVehicles: 'Unlimited vehicles',
+      benefitPdf: 'Resale-ready PDF maintenance reports',
+      benefitReminders: 'Proactive preventive reminders',
+      priceLabel: '$4.99 / month',
+      cta: 'Upgrade to Premium',
+      devNote: 'Sandbox mode: no real charge is made.',
+      errorGeneric: 'Could not activate Premium. Please try again.',
+    },
     account: {
       accountTitle: 'My account',
       signedInAs: 'Signed in as',
@@ -258,6 +300,7 @@ export const translations = {
       freePlan: 'Free',
       premiumPlan: 'Premium',
       signOut: 'Sign out',
+      devSwitchToFree: 'Dev: Switch back to Free',
       preferences: 'Preferences',
       language: 'Language',
     },

@@ -23,6 +23,14 @@ export type AudioParseErrorCode =
   | 'FILE_TOO_LARGE'
   | 'TIMEOUT';
 
+// Thrown when the Free plan vehicle limit blocks creating another vehicle
+export class VehicleLimitError extends Error {
+  constructor(message: string = 'Free plan is limited to 1 vehicle.') {
+    super(message);
+    this.name = 'VehicleLimitError';
+  }
+}
+
 // Thrown when there is no session or the backend answers HTTP 401
 export class UnauthorizedError extends Error {
   constructor(message: string = 'Your session has expired. Please sign in again.') {
@@ -55,6 +63,14 @@ export interface ApiVehicle {
   currentMileage: number;
   distanceUnit: DistanceUnit;
   createdAt?: string;
+}
+
+export interface ApiUserProfile {
+  id: string;
+  email: string;
+  name: string | null;
+  subscriptionTier: 'free' | 'premium';
+  limits: { maxFreeVehicles: number };
 }
 
 export interface ApiMaintenanceRecord {
@@ -337,7 +353,33 @@ export async function createVehicle(payload: {
     currentMileage: Math.trunc(payload.currentMileage),
   };
   const response = await authorizedFetch('/api/vehicles', jsonRequest('POST', body));
-  const json = await readJsonOrThrow(response, 'Could not create vehicle');
+  const json = await safeReadJson(response);
+
+  // Checked before the generic error path so the UI can open the paywall
+  if (response.status === 403 && json?.code === 'VEHICLE_LIMIT_REACHED') {
+    throw new VehicleLimitError(json?.error || 'Free plan is limited to 1 vehicle.');
+  }
+  if (!response.ok || !json?.success) {
+    throw new Error(json?.error || 'Could not create vehicle');
+  }
+  return json.data;
+}
+
+export async function getMe(): Promise<ApiUserProfile> {
+  const response = await authorizedFetch('/api/me');
+  const json = await readJsonOrThrow(response, 'Could not load the account profile');
+  return json.data;
+}
+
+// Development/sandbox only: the backend rejects this in production
+export async function updateDevTier(
+  subscriptionTier: 'free' | 'premium'
+): Promise<ApiUserProfile> {
+  const response = await authorizedFetch(
+    '/api/me/tier',
+    jsonRequest('PATCH', { subscriptionTier })
+  );
+  const json = await readJsonOrThrow(response, 'Could not update the subscription tier');
   return json.data;
 }
 
