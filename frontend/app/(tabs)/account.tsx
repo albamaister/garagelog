@@ -1,23 +1,119 @@
-import React, { useState } from 'react';
-import { StyleSheet, View, Text, Pressable, ActivityIndicator, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Pressable,
+  ActivityIndicator,
+  ScrollView,
+  Switch,
+  Linking,
+  Alert,
+} from 'react-native';
 import { Crown, LogOut } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
 import { Language } from '@/types';
+import {
+  NotificationPrefs,
+  getScheduledGarageLogNotifications,
+  getTriggerTime,
+  requestNotificationPermission,
+  scheduleTestNotification,
+} from '@/service/notifications';
 
 const LANGUAGE_OPTIONS: { value: Language; label: string }[] = [
   { value: 'es', label: 'Español' },
   { value: 'en', label: 'English' },
 ];
 
+const INTERVAL_OPTIONS: NotificationPrefs['odometerIntervalDays'][] = [0, 14, 30];
+const DEV_LIST_LIMIT = 5;
+
 export default function AccountScreen() {
-  const { t, lang, setLang, user, tier, openPaywall, updateTier, logout } = useApp();
+  const {
+    t,
+    lang,
+    setLang,
+    user,
+    tier,
+    openPaywall,
+    updateTier,
+    logout,
+    selectedVehicleId,
+    notificationPrefs,
+    notificationPermission,
+    enableNotifications,
+    updateNotificationPrefs,
+    refreshNotificationPermission,
+  } = useApp();
   const insets = useSafeAreaInsets();
   const [signingOut, setSigningOut] = useState(false);
   const [switchingTier, setSwitchingTier] = useState(false);
+  const [scheduledCount, setScheduledCount] = useState(0);
 
   const isPremium = tier === 'premium';
+  const notificationsBlocked = notificationPrefs.enabled && !notificationPermission.granted;
+
+  // Development only: keeps the "View scheduled (N)" label in sync with the OS queue
+  useEffect(() => {
+    if (!__DEV__) return;
+    getScheduledGarageLogNotifications()
+      .then(list => setScheduledCount(list.length))
+      .catch(() => {});
+  }, [notificationPrefs, lang]);
+
+  const handleToggleNotifications = async (value: boolean) => {
+    try {
+      if (value) {
+        // A blocked permission shows the inline notice with the Open Settings button
+        await enableNotifications();
+      } else {
+        await updateNotificationPrefs({ enabled: false });
+      }
+    } catch (error) {
+      console.error('Failed to update notifications:', error);
+    }
+  };
+
+  // Development only: ensures permission, then fires a notification in 5 seconds
+  const handleTestNotification = async () => {
+    try {
+      const permission = await requestNotificationPermission();
+      await refreshNotificationPermission();
+      if (!permission.granted) {
+        Alert.alert(t.home.softPrompt.blockedTitle, t.home.softPrompt.blockedMessage);
+        return;
+      }
+      await scheduleTestNotification(lang, selectedVehicleId || undefined);
+      Alert.alert(t.account.notifications.devTest, t.account.notifications.testSent);
+    } catch (error) {
+      console.error('Test notification failed:', error);
+    }
+  };
+
+  // Development only: lists the total and the next scheduled GarageLog reminders
+  const handleViewScheduled = async () => {
+    try {
+      const list = await getScheduledGarageLogNotifications();
+      setScheduledCount(list.length);
+      const title = t.account.notifications.scheduledCount.replace('{count}', String(list.length));
+      const message =
+        list.length === 0
+          ? t.account.notifications.scheduledEmpty
+          : list
+              .slice(0, DEV_LIST_LIMIT)
+              .map(request => {
+                const date = new Date(getTriggerTime(request.trigger));
+                return `${date.toLocaleString(lang)}\n${request.content.title ?? ''}: ${request.content.body ?? ''}`;
+              })
+              .join('\n\n');
+      Alert.alert(title, message);
+    } catch (error) {
+      console.error('Failed to read scheduled notifications:', error);
+    }
+  };
 
   // Development only: lets the Freemium locks be tested repeatedly
   const handleDevSwitchToFree = async () => {
@@ -102,6 +198,66 @@ export default function AccountScreen() {
           </View>
         </View>
 
+        {/* Reminders */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>{t.account.notifications.title}</Text>
+          <View style={styles.switchRow}>
+            <Text style={styles.value}>{t.account.notifications.enable}</Text>
+            <Switch
+              value={notificationPrefs.enabled}
+              onValueChange={handleToggleNotifications}
+              trackColor={{ true: theme.colors.primary[500] }}
+            />
+          </View>
+
+          {notificationsBlocked && (
+            <View style={styles.blockedRow}>
+              <Text style={styles.blockedText}>{t.account.notifications.permissionBlocked}</Text>
+              <Pressable onPress={() => Linking.openSettings()} hitSlop={8}>
+                <Text style={styles.upgradeLink}>{t.account.notifications.openSettings}</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {notificationPrefs.enabled && (
+            <>
+              <View style={styles.divider} />
+
+              <Text style={styles.label}>{t.account.notifications.odometerReminder}</Text>
+              <View style={styles.segmented}>
+                {INTERVAL_OPTIONS.map(option => {
+                  const active = option === notificationPrefs.odometerIntervalDays;
+                  return (
+                    <Pressable
+                      key={option}
+                      style={[styles.segment, active && styles.segmentActive]}
+                      onPress={() => updateNotificationPrefs({ odometerIntervalDays: option })}
+                    >
+                      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                        {option === 0
+                          ? t.account.notifications.intervalOff
+                          : t.account.notifications.intervalDays.replace('{days}', String(option))}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <Text style={styles.value}>{t.account.notifications.preventiveAlerts}</Text>
+                  <Text style={styles.hint}>{t.account.notifications.preventiveAlertsHint}</Text>
+                </View>
+                <Switch
+                  value={notificationPrefs.preventiveAlertsEnabled}
+                  onValueChange={value => updateNotificationPrefs({ preventiveAlertsEnabled: value })}
+                  trackColor={{ true: theme.colors.primary[500] }}
+                />
+              </View>
+            </>
+          )}
+        </View>
+
         {__DEV__ && isPremium && (
           <Pressable
             style={[styles.devButton, switchingTier && styles.disabled]}
@@ -114,6 +270,19 @@ export default function AccountScreen() {
               <Text style={styles.devButtonText}>{t.account.devSwitchToFree}</Text>
             )}
           </Pressable>
+        )}
+
+        {__DEV__ && (
+          <>
+            <Pressable style={styles.devButton} onPress={handleTestNotification}>
+              <Text style={styles.devButtonText}>{t.account.notifications.devTest}</Text>
+            </Pressable>
+            <Pressable style={styles.devButton} onPress={handleViewScheduled}>
+              <Text style={styles.devButtonText}>
+                {t.account.notifications.devView.replace('{count}', String(scheduledCount))}
+              </Text>
+            </Pressable>
+          </>
         )}
 
         {/* Sign out */}
@@ -253,6 +422,29 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: theme.colors.gray300,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+  },
+  switchText: {
+    flex: 1,
+    gap: 2,
+  },
+  hint: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.xs,
+    color: theme.colors.gray500,
+  },
+  blockedRow: {
+    gap: theme.spacing.xs,
+  },
+  blockedText: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.xs,
+    color: theme.colors.gray600,
   },
   devButtonText: {
     fontFamily: theme.typography.fontFamily.medium,

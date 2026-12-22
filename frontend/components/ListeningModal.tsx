@@ -70,6 +70,7 @@ export function ListeningModal({
     selectedVehicleId,
     distanceUnit,
     refreshMaintenance,
+    markOdometerActivity,
     logout,
   } = useApp();
 
@@ -424,6 +425,8 @@ export function ListeningModal({
         mileage: parsedMileage,
       });
 
+      // A logged service restarts the odometer reminder clock
+      void markOdometerActivity();
       await refreshMaintenance();
       onSave();
     } catch (error) {

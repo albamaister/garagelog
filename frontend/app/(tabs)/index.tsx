@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -7,8 +7,10 @@ import {
   Pressable,
   RefreshControl,
   ActivityIndicator,
+  Alert,
+  Linking,
 } from 'react-native';
-import { Pencil } from 'lucide-react-native';
+import { Bell, Pencil } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
@@ -33,11 +35,45 @@ export default function HomeScreen() {
     distanceUnit,
     loadingRecords,
     refreshMaintenance,
+    records,
+    notificationPrefs,
+    softPromptDismissed,
+    enableNotifications,
+    dismissNotificationSoftPrompt,
+    pendingAlertsModalRequest,
+    consumeAlertsModalRequest,
   } = useApp();
   const [modalVisible, setModalVisible] = useState(false);
   const [alertsModalVisible, setAlertsModalVisible] = useState(false);
   const [createVisible, setCreateVisible] = useState(false);
+  const [activatingNotifications, setActivatingNotifications] = useState(false);
   const insets = useSafeAreaInsets();
+
+  // Notification taps request the alerts modal; consume the request so it opens only once
+  useEffect(() => {
+    if (pendingAlertsModalRequest === 0 || !selectedVehicle) return;
+    consumeAlertsModalRequest();
+    setAlertsModalVisible(true);
+  }, [pendingAlertsModalRequest, selectedVehicle, consumeAlertsModalRequest]);
+
+  const handleActivateNotifications = async () => {
+    if (activatingNotifications) return;
+    setActivatingNotifications(true);
+    try {
+      const result = await enableNotifications();
+      // Once the OS stops prompting, only the system settings can turn notifications on
+      if (!result.granted && !result.canAskAgain) {
+        Alert.alert(t.home.softPrompt.blockedTitle, t.home.softPrompt.blockedMessage, [
+          { text: t.home.softPrompt.cancel, style: 'cancel' },
+          { text: t.home.softPrompt.openSettings, onPress: () => void Linking.openSettings() },
+        ]);
+      }
+    } catch (error) {
+      console.error('Failed to enable notifications:', error);
+    } finally {
+      setActivatingNotifications(false);
+    }
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -117,6 +153,44 @@ export default function HomeScreen() {
             <View style={styles.section}>
               <MaintenanceAlertCard />
             </View>
+
+            {/* Soft prompt: offers reminders once the user has data worth tracking */}
+            {!loadingRecords &&
+              selectedVehicle &&
+              records.length >= 1 &&
+              !notificationPrefs.enabled &&
+              !softPromptDismissed && (
+                <View style={styles.promptCard}>
+                  <View style={styles.promptHeader}>
+                    <View style={styles.promptIcon}>
+                      <Bell color={theme.colors.primary[500]} size={18} strokeWidth={2.2} />
+                    </View>
+                    <View style={styles.promptText}>
+                      <Text style={styles.promptTitle}>{t.home.softPrompt.title}</Text>
+                      <Text style={styles.promptDesc}>{t.home.softPrompt.description}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.promptActions}>
+                    <Pressable
+                      style={styles.promptSecondary}
+                      onPress={dismissNotificationSoftPrompt}
+                      hitSlop={6}
+                    >
+                      <Text style={styles.promptSecondaryText}>{t.home.softPrompt.notNow}</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[
+                        styles.promptPrimary,
+                        activatingNotifications && styles.disabled,
+                      ]}
+                      onPress={handleActivateNotifications}
+                      disabled={activatingNotifications}
+                    >
+                      <Text style={styles.promptPrimaryText}>{t.home.softPrompt.activate}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
           </>
         )}
       </ScrollView>
@@ -209,5 +283,71 @@ const styles = StyleSheet.create({
   },
   section: {
     marginTop: theme.spacing.md,
+  },
+  promptCard: {
+    marginTop: theme.spacing.md,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
+    borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1,
+    borderColor: theme.colors.primary[100],
+    ...theme.shadows.sm,
+  },
+  promptHeader: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm + 2,
+  },
+  promptIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primary[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptText: {
+    flex: 1,
+    gap: 2,
+  },
+  promptTitle: {
+    fontFamily: theme.typography.fontFamily.semibold,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray900,
+  },
+  promptDesc: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.xs,
+    color: theme.colors.gray600,
+  },
+  promptActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  promptSecondary: {
+    paddingHorizontal: theme.spacing.sm + 2,
+    paddingVertical: theme.spacing.xs + 2,
+    borderRadius: theme.radius.md,
+  },
+  promptSecondaryText: {
+    fontFamily: theme.typography.fontFamily.medium,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray500,
+  },
+  promptPrimary: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.primary[500],
+  },
+  promptPrimaryText: {
+    fontFamily: theme.typography.fontFamily.semibold,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.white,
+  },
+  disabled: {
+    opacity: 0.7,
   },
 });

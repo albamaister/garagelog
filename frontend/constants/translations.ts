@@ -48,6 +48,18 @@ export const translations = {
       viewPartsAmazon: 'Ver repuestos compatibles en Amazon',
       findShopsNearby: 'Encontrar talleres cerca',
       selectVehicle: 'Seleccionar vehículo',
+      softPrompt: {
+        title: 'Activa los recordatorios',
+        description:
+          'Te avisamos cuando toque actualizar el odómetro o se acerque un servicio.',
+        activate: 'Activar',
+        notNow: 'Ahora no',
+        blockedTitle: 'Notificaciones bloqueadas',
+        blockedMessage:
+          'Actívalas en los ajustes del teléfono para recibir recordatorios.',
+        openSettings: 'Abrir ajustes',
+        cancel: 'Cancelar',
+      },
     },
     // Listening modal
     listening: {
@@ -163,6 +175,23 @@ export const translations = {
       devSwitchToFree: 'Dev: Volver a Free',
       preferences: 'Preferencias',
       language: 'Idioma',
+      notifications: {
+        title: 'Recordatorios',
+        enable: 'Notificaciones',
+        odometerReminder: 'Recordar actualizar el odómetro',
+        intervalOff: 'Desactivado',
+        intervalDays: '{days} días',
+        preventiveAlerts: 'Alertas de mantenimiento',
+        preventiveAlertsHint: 'Avisar 14 días antes y el día del vencimiento',
+        permissionBlocked:
+          'Las notificaciones están desactivadas en los ajustes del teléfono.',
+        openSettings: 'Abrir ajustes',
+        testSent: 'Notificación de prueba programada. Llegará en 5 segundos.',
+        scheduledCount: 'Recordatorios programados: {count}',
+        scheduledEmpty: 'No hay recordatorios programados.',
+        devTest: 'Notificación de prueba (5 s)',
+        devView: 'Ver programadas ({count})',
+      },
     },
     // Tabs
     tabs: {
@@ -174,6 +203,15 @@ export const translations = {
     common: {
       language: 'Idioma',
       close: 'Cerrar',
+    },
+    notifications: {
+      odometerSingle: 'Actualiza el odómetro de tu {vehicle}',
+      odometerMulti: 'Actualiza el odómetro de tus vehículos',
+      alertSoonTitle: 'Mantenimiento próximo: {part}',
+      alertSoonBody: '{vehicle}: {part} vence en {days} días',
+      alertDueTitle: 'Mantenimiento de hoy: {part}',
+      alertDueBody: '{vehicle}: {part} vence hoy',
+      testBody: 'Notificación de prueba de GarageLog',
     },
   },
   en: {
@@ -221,6 +259,17 @@ export const translations = {
       viewPartsAmazon: 'View compatible parts on Amazon',
       findShopsNearby: 'Find shops nearby',
       selectVehicle: 'Select vehicle',
+      softPrompt: {
+        title: 'Turn on reminders',
+        description:
+          "We'll remind you to update your odometer and when a service is coming up.",
+        activate: 'Enable',
+        notNow: 'Not now',
+        blockedTitle: 'Notifications are blocked',
+        blockedMessage: 'Turn them on in your phone settings to receive reminders.',
+        openSettings: 'Open Settings',
+        cancel: 'Cancel',
+      },
     },
     listening: {
       listening: 'Listening...',
@@ -329,6 +378,22 @@ export const translations = {
       devSwitchToFree: 'Dev: Switch back to Free',
       preferences: 'Preferences',
       language: 'Language',
+      notifications: {
+        title: 'Reminders',
+        enable: 'Notifications',
+        odometerReminder: 'Remind me to update the odometer',
+        intervalOff: 'Off',
+        intervalDays: '{days} days',
+        preventiveAlerts: 'Maintenance alerts',
+        preventiveAlertsHint: 'Notify 14 days before and on due date',
+        permissionBlocked: 'Notifications are turned off in your phone settings.',
+        openSettings: 'Open Settings',
+        testSent: 'Test notification scheduled. It will arrive in 5 seconds.',
+        scheduledCount: 'Scheduled reminders: {count}',
+        scheduledEmpty: 'No reminders are scheduled.',
+        devTest: 'Test notification (5s)',
+        devView: 'View scheduled ({count})',
+      },
     },
     tabs: {
       home: 'Home',
@@ -338,6 +403,15 @@ export const translations = {
     common: {
       language: 'Language',
       close: 'Close',
+    },
+    notifications: {
+      odometerSingle: 'Update your {vehicle} odometer',
+      odometerMulti: 'Update the odometer on your vehicles',
+      alertSoonTitle: 'Upcoming maintenance: {part}',
+      alertSoonBody: '{vehicle}: {part} is due in {days} days',
+      alertDueTitle: 'Maintenance due today: {part}',
+      alertDueBody: '{vehicle}: {part} is due today',
+      testBody: 'GarageLog test notification',
     },
   },
 };

@@ -60,7 +60,7 @@ export default function LoginScreen() {
   const { t, lang, toggleLang, signIn, signUp } = useApp();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const baseHeightRef = useRef(0);

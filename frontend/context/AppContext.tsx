@@ -7,11 +7,27 @@ import React, {
   useRef,
   ReactNode,
 } from 'react';
+import { AppState as NativeAppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { Language, SubscriptionTier, Vehicle, MaintenanceRecord } from '@/types';
 import { translations, TranslationDict } from '@/constants/translations';
 import { supabase } from '@/service/supabase';
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  NotificationPermissionState,
+  NotificationPrefs,
+  clearAllUserNotifications,
+  dismissNotificationPrompt,
+  getNotificationPermissionState,
+  isNotificationPromptDismissed,
+  loadNotificationPrefs,
+  reconcileNotifications,
+  removeVehicleSnapshot,
+  requestNotificationPermission,
+  saveNotificationPrefs,
+  saveVehicleSnapshot,
+} from '@/service/notifications';
 import {
   ApiVehicle,
   UnauthorizedError,
@@ -106,7 +122,27 @@ interface AppState {
     mileageInterval: number,
     monthsInterval: number
   ) => Promise<void>;
+
+  // Local notifications
+  notificationPrefs: NotificationPrefs;
+  notificationPermission: NotificationPermissionState;
+  softPromptDismissed: boolean;
+  enableNotifications: () => Promise<{ granted: boolean; canAskAgain: boolean }>;
+  updateNotificationPrefs: (partial: Partial<NotificationPrefs>) => Promise<void>;
+  dismissNotificationSoftPrompt: () => Promise<void>;
+  refreshNotificationPermission: () => Promise<void>;
+  markOdometerActivity: () => Promise<void>;
+  // Incremented by notification taps; HomeScreen consumes it to open MaintenanceAlertsModal
+  pendingAlertsModalRequest: number;
+  requestAlertsModal: () => void;
+  consumeAlertsModalRequest: () => void;
 }
+
+const UNKNOWN_PERMISSION: NotificationPermissionState = {
+  granted: false,
+  canAskAgain: true,
+  status: 'undetermined',
+};
 
 const AppContext = createContext<AppState | undefined>(undefined);
 
@@ -148,9 +184,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [alerts, setAlerts] = useState<ApiServiceAlert[]>([]);
   const [nextAlert, setNextAlert] = useState<ApiServiceAlert | null>(null);
   const [loadingRecords, setLoadingRecords] = useState(false);
+  const [notificationPrefs, setNotificationPrefs] =
+    useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermissionState>(UNKNOWN_PERMISSION);
+  // Starts hidden so the soft prompt never flashes before storage has been read
+  const [softPromptDismissed, setSoftPromptDismissed] = useState(true);
+  const [pendingAlertsModalRequest, setPendingAlertsModalRequest] = useState(0);
+  // Bumped after background multi-vehicle alert prefetches finish so reminders reconcile
+  const [snapshotSyncVersion, setSnapshotSyncVersion] = useState(0);
 
   // Incremented on every fetch, selection change, and reset so stale responses are ignored
   const requestIdRef = useRef(0);
+  // Incremented on logout/reset so in-flight background prefetches are discarded
+  const sessionEpochRef = useRef(0);
+  // Tracks which vehicle IDs have already cached their notification alerts in this session
+  const hydratedSnapshotsRef = useRef<Set<string>>(new Set());
   // Mirrors selectedVehicleId for async callbacks that must not close over stale state
   const selectedIdRef = useRef('');
 
@@ -180,6 +229,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Drops every piece of user-specific state (used on logout and session loss)
   const resetUserData = useCallback(() => {
     requestIdRef.current += 1;
+    sessionEpochRef.current += 1;
+    hydratedSnapshotsRef.current.clear();
     selectedIdRef.current = '';
     setVehicles([]);
     setVehiclesLoaded(false);
@@ -192,6 +243,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDistanceUnit('mi');
     setLoadingRecords(false);
     AsyncStorage.removeItem(SELECTED_VEHICLE_KEY).catch(() => {});
+    // Scheduled reminders and cached alerts must never outlive the account that created them
+    void clearAllUserNotifications();
   }, [clearMaintenanceData]);
 
   const logout = useCallback(async () => {
@@ -308,6 +361,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIntervals(apiIntervals);
     setAlerts(apiAlerts);
     setNextAlert(apiNextAlert);
+    hydratedSnapshotsRef.current.add(mappedVehicle.id);
+    void saveVehicleSnapshot(mappedVehicle.id, {
+      label: mappedVehicle.name,
+      alerts: apiAlerts,
+    });
   }, []);
 
   const loadSnapshot = useCallback(
@@ -401,6 +459,150 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void syncVehicles();
   }, [userId, syncVehicles]);
 
+  // Local notifications: prefs and permission are read from storage once on mount
+  useEffect(() => {
+    let cancelled = false;
+
+    Promise.all([
+      loadNotificationPrefs(),
+      isNotificationPromptDismissed(),
+      getNotificationPermissionState(),
+    ])
+      .then(([prefs, dismissed, permission]) => {
+        if (cancelled) return;
+        setNotificationPrefs(prefs);
+        setSoftPromptDismissed(dismissed);
+        setNotificationPermission(permission);
+      })
+      .catch(error => {
+        console.error('Failed to load notification settings:', error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const refreshNotificationPermission = useCallback(async () => {
+    try {
+      setNotificationPermission(await getNotificationPermissionState());
+    } catch (error) {
+      console.error('Failed to read notification permission:', error);
+    }
+  }, []);
+
+  // Permission can change in the OS settings while the app is in the background
+  useEffect(() => {
+    const subscription = NativeAppState.addEventListener('change', nextState => {
+      if (nextState === 'active') void refreshNotificationPermission();
+    });
+    return () => subscription.remove();
+  }, [refreshNotificationPermission]);
+
+  const updateNotificationPrefs = useCallback(
+    async (partial: Partial<NotificationPrefs>) => {
+      setNotificationPrefs(await saveNotificationPrefs(partial));
+    },
+    []
+  );
+
+  const enableNotifications = useCallback(async () => {
+    const permission = await requestNotificationPermission();
+    setNotificationPermission(permission);
+    await dismissNotificationPrompt();
+    setSoftPromptDismissed(true);
+    // Stays enabled when denied, so granting access later in OS settings starts reminders without another tap
+    await updateNotificationPrefs({ enabled: true });
+    return { granted: permission.granted, canAskAgain: permission.canAskAgain };
+  }, [updateNotificationPrefs]);
+
+  const dismissNotificationSoftPrompt = useCallback(async () => {
+    setSoftPromptDismissed(true);
+    await dismissNotificationPrompt();
+  }, []);
+
+  const markOdometerActivity = useCallback(async () => {
+    try {
+      setNotificationPrefs(
+        await saveNotificationPrefs({ lastOdometerActivityAt: new Date().toISOString() })
+      );
+    } catch (error) {
+      console.error('Failed to record odometer activity:', error);
+    }
+  }, []);
+
+  const requestAlertsModal = useCallback(() => {
+    setPendingAlertsModalRequest(count => count + 1);
+  }, []);
+
+  const consumeAlertsModalRequest = useCallback(() => {
+    setPendingAlertsModalRequest(0);
+  }, []);
+
+  const notificationsReady = userId !== null && vehiclesLoaded;
+
+  // Prefetch alerts for non-active vehicles so multi-vehicle reminders are ready on sign-in
+  useEffect(() => {
+    if (
+      !notificationsReady ||
+      !selectedVehicleId ||
+      !notificationPrefs.enabled ||
+      !notificationPermission.granted ||
+      vehicles.length <= 1
+    ) {
+      return;
+    }
+
+    const missing = vehicles.filter(
+      v => v.id !== selectedVehicleId && !hydratedSnapshotsRef.current.has(v.id)
+    );
+    if (missing.length === 0) return;
+
+    const epoch = sessionEpochRef.current;
+    missing.forEach(v => hydratedSnapshotsRef.current.add(v.id));
+
+    void Promise.all(
+      missing.map(async vehicle => {
+        try {
+          const snapshot = await getMaintenanceHistory(vehicle.id);
+          if (epoch !== sessionEpochRef.current) return;
+          await saveVehicleSnapshot(snapshot.vehicle.id, {
+            label: `${snapshot.vehicle.make} ${snapshot.vehicle.model}`,
+            alerts: snapshot.alerts,
+          });
+          if (epoch === sessionEpochRef.current) {
+            setSnapshotSyncVersion(count => count + 1);
+          }
+        } catch (error) {
+          if (epoch !== sessionEpochRef.current) return;
+          hydratedSnapshotsRef.current.delete(vehicle.id);
+          handleSyncError(error, 'Failed to prefetch vehicle alerts for notifications');
+        }
+      })
+    );
+  }, [
+    notificationsReady,
+    selectedVehicleId,
+    notificationPrefs.enabled,
+    notificationPermission.granted,
+    vehicles,
+    handleSyncError,
+  ]);
+
+  // Rebuilds all reminders whenever anything that feeds them changes. Snapshot writes are
+  // queued before the vehicles state update, so the reconcile always sees fresh alerts.
+  useEffect(() => {
+    if (!notificationsReady) return;
+    void reconcileNotifications(lang, vehicles);
+  }, [
+    notificationsReady,
+    lang,
+    vehicles,
+    notificationPrefs,
+    notificationPermission.granted,
+    snapshotSyncVersion,
+  ]);
+
   const selectVehicle = useCallback(
     (id: string) => {
       if (id === selectedIdRef.current) return;
@@ -480,6 +682,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         throw error;
       }
 
+      hydratedSnapshotsRef.current.delete(vehicleId);
+      void removeVehicleSnapshot(vehicleId);
       const remaining = vehicles.filter(v => v.id !== vehicleId);
       setVehicles(prev => prev.filter(v => v.id !== vehicleId));
 
@@ -527,13 +731,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (selectedIdRef.current === vehicle.id) {
           setAlerts(updatedAlerts);
           setNextAlert(updatedNext);
+          void saveVehicleSnapshot(vehicle.id, {
+            label: `${vehicle.make} ${vehicle.model}`,
+            alerts: updatedAlerts,
+          });
         }
+        void markOdometerActivity();
       } catch (error) {
         handleSyncError(error, 'Failed to update mileage');
         throw error;
       }
     },
-    [handleSyncError]
+    [handleSyncError, markOdometerActivity]
   );
 
   const changeDistanceUnit = useCallback(
@@ -615,6 +824,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     refreshMaintenance,
     updateMileage,
     saveInterval,
+    notificationPrefs,
+    notificationPermission,
+    softPromptDismissed,
+    enableNotifications,
+    updateNotificationPrefs,
+    dismissNotificationSoftPrompt,
+    refreshNotificationPermission,
+    markOdometerActivity,
+    pendingAlertsModalRequest,
+    requestAlertsModal,
+    consumeAlertsModalRequest,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

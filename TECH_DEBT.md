@@ -24,3 +24,4 @@ Deferred items that must not be lost before launch. Tick them off as they are re
 - [ ] Delete the temporary `.m4a` recording files in a `finally` block (`file.delete()`) after `parseMaintenanceAudio()` completes.
 - [ ] Remove the unused `frontend/constants/vehicles.ts` (`mockVehicles`) once confirmed dead code.
 - [ ] Consider migrating `AppContext.tsx` server state to **TanStack Query + Zustand** when adding offline support or instant cached switching across many vehicles.
+- [ ] Before the next native EAS build, configure the real GarageLog app icon, splash screen, and `android.adaptiveIcon` in `frontend/app.json` (the current Development Build shows the default blank white icon).
