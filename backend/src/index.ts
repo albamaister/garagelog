@@ -24,7 +24,8 @@ import {
 const app = express();
 const prisma = new PrismaClient();
 const requireAuth = createRequireAuth(prisma);
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 const MIN_VEHICLE_YEAR = 1900;
 const MAX_FREE_VEHICLES = 1;
@@ -48,6 +49,8 @@ const SUPPORTED_AUDIO_TYPES = new Set([
   'audio/ogg',
   'audio/3gpp',
 ]);
+
+class VehicleLimitReachedError extends Error {}
 
 // Returns the vehicle only if it belongs to the user; callers must answer 404 otherwise
 async function getOwnedVehicle(vehicleId: string, userId: string) {
@@ -261,37 +264,46 @@ app.post('/api/vehicles', requireAuth, async (req, res) => {
         .json({ error: 'distanceUnit must be either "mi" or "km".' });
     }
 
-    // Only creation is gated: owners above the limit keep full access to what they have
-    if (req.user!.subscriptionTier !== 'premium') {
-      const vehicleCount = await prisma.vehicle.count({
-        where: { userId: req.user!.id },
-      });
-      if (vehicleCount >= MAX_FREE_VEHICLES) {
-        return res.status(403).json({
-          error:
-            'Free plan is limited to 1 vehicle. Upgrade to Premium to add more vehicles.',
-          code: 'VEHICLE_LIMIT_REACHED',
-        });
-      }
-    }
-
+    const userId = req.user!.id;
     const unit = normalizeUnit(distanceUnit);
 
-    const vehicle = await prisma.vehicle.create({
-      data: {
-        userId: req.user!.id,
-        make: make.trim(),
-        model: model.trim(),
-        year,
-        currentMileage,
-        distanceUnit: unit,
-      },
-    });
+    const vehicle = await prisma.$transaction(async tx => {
+      // The row lock serializes concurrent creations by the same user
+      await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
 
-    await ensureDefaultIntervals(prisma, vehicle.id, unit);
+      // Only creation is gated: owners above the limit keep full access to what they have
+      if (req.user!.subscriptionTier !== 'premium') {
+        const vehicleCount = await tx.vehicle.count({ where: { userId } });
+        if (vehicleCount >= MAX_FREE_VEHICLES) {
+          throw new VehicleLimitReachedError();
+        }
+      }
+
+      const created = await tx.vehicle.create({
+        data: {
+          userId,
+          make: make.trim(),
+          model: model.trim(),
+          year,
+          currentMileage,
+          distanceUnit: unit,
+        },
+      });
+
+      await ensureDefaultIntervals(tx, created.id, unit);
+
+      return created;
+    });
 
     res.status(201).json({ success: true, data: vehicle });
   } catch (error) {
+    if (error instanceof VehicleLimitReachedError) {
+      return res.status(403).json({
+        error:
+          'Free plan is limited to 1 vehicle. Upgrade to Premium to add more vehicles.',
+        code: 'VEHICLE_LIMIT_REACHED',
+      });
+    }
     console.error(error);
     res.status(500).json({ error: 'Failed to create the vehicle.' });
   }
@@ -429,13 +441,17 @@ app.post('/api/vehicles/:vehicleId/maintenance', requireAuth, async (req, res) =
         .json({ error: 'The action and part fields are required.' });
     }
 
-    const numericMileage =
-      mileage !== null && mileage !== undefined && mileage !== ''
-        ? Number(mileage)
-        : NaN;
-    const parsedMileage = !Number.isNaN(numericMileage)
-      ? Math.round(numericMileage)
-      : vehicle.currentMileage;
+    const hasMileage =
+      mileage !== null && mileage !== undefined && mileage !== '';
+    const numericMileage = hasMileage ? Number(mileage) : vehicle.currentMileage;
+
+    if (!Number.isFinite(numericMileage) || numericMileage < 0) {
+      return res
+        .status(400)
+        .json({ error: 'mileage must be a valid non-negative number.' });
+    }
+
+    const parsedMileage = Math.round(numericMileage);
 
     const normalizedPart = normalizePart(String(part));
 
@@ -674,6 +690,28 @@ app.patch('/api/vehicles/:vehicleId/unit', requireAuth, async (req, res) => {
   }
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', error => {
+  // Express 5 reports listen failures (e.g. EADDRINUSE) through this callback
+  if (error) throw error;
   console.log(`🚀 Backend server running at http://0.0.0.0:${PORT}`);
 });
+
+function shutdown(signal: NodeJS.Signals) {
+  console.log(`${signal} received, shutting down.`);
+
+  // Do not let a hung request block the platform's redeploy
+  setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
+
+  server.close(async closeError => {
+    try {
+      await prisma.$disconnect();
+    } catch (error) {
+      console.error(error);
+      process.exit(1);
+    }
+    process.exit(closeError ? 1 : 0);
+  });
+}
+
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);

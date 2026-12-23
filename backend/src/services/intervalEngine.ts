@@ -1,5 +1,5 @@
 import {
-  PrismaClient,
+  Prisma,
   Vehicle,
   MaintenanceRecord,
   ServiceInterval,
@@ -137,7 +137,7 @@ function addMonths(date: Date, months: number): Date {
 }
 
 export async function ensureDefaultIntervals(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
   vehicleId: string,
   unit: DistanceUnit = 'mi'
 ): Promise<ServiceInterval[]> {
