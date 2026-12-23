@@ -35,12 +35,14 @@ function AppNavigator() {
   const handledResponseRef = useRef<string | null>(null);
 
   const ready = !authLoading;
-  const onLogin = (segments[0] as string | undefined) === 'login';
+  const rootSegment = segments[0] as string | undefined;
+  // Routes reachable without a session: login and the OAuth deep-link callback
+  const onAuthRoute = rootSegment === 'login' || rootSegment === 'auth';
 
   const navigationReady = Boolean(rootNavigationState?.key);
   // The visible route must already match the auth state before the splash goes away,
   // otherwise /login or /(tabs) flashes for a frame before the redirect lands
-  const routeMatchesAuth = isLoggedIn ? !onLogin : onLogin;
+  const routeMatchesAuth = isLoggedIn ? !onAuthRoute : onAuthRoute;
 
   // The splash only needs to go away once, on the initial boot
   const splashHiddenRef = useRef(false);
@@ -56,12 +58,12 @@ function AppNavigator() {
   useEffect(() => {
     if (!ready || !navigationReady) return;
 
-    if (!isLoggedIn && !onLogin) {
+    if (!isLoggedIn && !onAuthRoute) {
       router.replace('/login');
-    } else if (isLoggedIn && onLogin) {
+    } else if (isLoggedIn && onAuthRoute) {
       router.replace('/(tabs)');
     }
-  }, [ready, isLoggedIn, onLogin, navigationReady]);
+  }, [ready, isLoggedIn, onAuthRoute, navigationReady]);
 
   // Records a GarageLog notification tap; it is applied once the user can act on it
   useEffect(() => {
@@ -105,6 +107,7 @@ function AppNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="login" />
+      <Stack.Screen name="auth/callback" options={{ animation: 'none' }} />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="+not-found" />
     </Stack>

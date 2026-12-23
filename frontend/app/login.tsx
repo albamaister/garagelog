@@ -15,9 +15,13 @@ import {
 import { Car, Globe, Mail, Lock, Eye, EyeOff, MailCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
+import * as WebBrowser from 'expo-web-browser';
+import { GoogleLogo } from '@/components/GoogleLogo';
 import { theme } from '@/constants/theme';
 import { TranslationDict } from '@/constants/translations';
 import { useApp } from '@/context/AppContext';
+
+WebBrowser.maybeCompleteAuthSession();
 
 type Mode = 'signIn' | 'signUp';
 
@@ -26,7 +30,11 @@ const MIN_PASSWORD_LENGTH = 6;
 const IS_ANDROID = Platform.OS === 'android';
 
 // Maps Supabase Auth failures (and fetch failures) to localized messages
-function getAuthErrorMessage(error: unknown, t: TranslationDict): string {
+function getAuthErrorMessage(
+  error: unknown,
+  t: TranslationDict,
+  fallback: string = t.login.errorGeneric
+): string {
   const err = (error ?? {}) as { code?: string; message?: string; name?: string };
   const code = (err.code ?? '').toLowerCase();
   const message = (err.message ?? '').toLowerCase();
@@ -53,11 +61,11 @@ function getAuthErrorMessage(error: unknown, t: TranslationDict): string {
   if (code.includes('rate_limit') || message.includes('rate limit')) {
     return t.login.errorRateLimited;
   }
-  return t.login.errorGeneric;
+  return fallback;
 }
 
 export default function LoginScreen() {
-  const { t, lang, toggleLang, signIn, signUp } = useApp();
+  const { t, lang, toggleLang, signIn, signUp, signInWithOAuth } = useApp();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -75,8 +83,10 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(false);
 
   const isSignUp = mode === 'signUp';
+  const busy = loading || oauthLoading;
 
   // Auto-detect uncompensated keyboard height on Android (handles edge-to-edge pan and resize)
   useEffect(() => {
@@ -132,7 +142,7 @@ export default function LoginScreen() {
   };
 
   const handleSubmit = async () => {
-    if (loading) return;
+    if (busy) return;
 
     const trimmedEmail = email.trim();
     if (!EMAIL_PATTERN.test(trimmedEmail)) {
@@ -167,6 +177,24 @@ export default function LoginScreen() {
       setErrorMsg(getAuthErrorMessage(error, t));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (busy) return;
+
+    setOauthLoading(true);
+    setErrorMsg(null);
+    setConfirmationSent(false);
+
+    try {
+      // Cancelling is silent; on success the auth guard in _layout navigates away
+      await signInWithOAuth('google');
+    } catch (error) {
+      console.error('Google sign-in failed:', error);
+      setErrorMsg(getAuthErrorMessage(error, t, t.login.errorOAuthFailed));
+    } finally {
+      setOauthLoading(false);
     }
   };
 
@@ -258,7 +286,7 @@ export default function LoginScreen() {
                 textContentType="emailAddress"
                 returnKeyType="next"
                 onSubmitEditing={() => passwordRef.current?.focus()}
-                editable={!loading}
+                editable={!busy}
               />
             </View>
           </View>
@@ -282,7 +310,7 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onFocus={handlePasswordFocus}
                 onSubmitEditing={handleSubmit}
-                editable={!loading}
+                editable={!busy}
               />
               <Pressable
                 onPress={() => setShowPassword(prev => !prev)}
@@ -304,9 +332,9 @@ export default function LoginScreen() {
           {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
           <Pressable
-            style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
+            style={[styles.primaryBtn, busy && styles.primaryBtnDisabled]}
             onPress={handleSubmit}
-            disabled={loading}
+            disabled={busy}
           >
             {loading ? (
               <ActivityIndicator color={theme.colors.white} size="small" />
@@ -317,11 +345,34 @@ export default function LoginScreen() {
             )}
           </Pressable>
 
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>{t.login.orDivider}</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <Pressable
+            style={[styles.googleBtn, busy && styles.primaryBtnDisabled]}
+            onPress={handleGoogleSignIn}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={t.login.continueWithGoogle}
+          >
+            {oauthLoading ? (
+              <ActivityIndicator color={theme.colors.primary[500]} size="small" />
+            ) : (
+              <>
+                <GoogleLogo />
+                <Text style={styles.googleText}>{t.login.continueWithGoogle}</Text>
+              </>
+            )}
+          </Pressable>
+
           <View style={styles.switchRow}>
             <Text style={styles.switchText}>
               {isSignUp ? t.login.haveAccount : t.login.noAccount}
             </Text>
-            <Pressable onPress={switchMode} disabled={loading} hitSlop={8}>
+            <Pressable onPress={switchMode} disabled={busy} hitSlop={8}>
               <Text style={styles.switchLink}>
                 {isSignUp ? t.login.switchToSignIn : t.login.switchToCreate}
               </Text>
@@ -506,6 +557,37 @@ const styles = StyleSheet.create({
     fontFamily: theme.typography.fontFamily.semibold,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.white,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: theme.colors.gray200,
+  },
+  dividerText: {
+    fontFamily: theme.typography.fontFamily.regular,
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.gray400,
+  },
+  googleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    minHeight: 50,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1.5,
+    borderColor: theme.colors.gray200,
+    backgroundColor: theme.colors.white,
+  },
+  googleText: {
+    fontFamily: theme.typography.fontFamily.semibold,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.gray900,
   },
   switchRow: {
     flexDirection: 'row',

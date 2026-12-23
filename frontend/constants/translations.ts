@@ -33,6 +33,9 @@ export const translations = {
       errorRateLimited: 'Demasiados intentos. Espera un momento e intenta de nuevo.',
       errorWeakPassword: 'La contraseña es demasiado débil. Usa una más segura.',
       errorGeneric: 'Algo salió mal. Intenta de nuevo.',
+      continueWithGoogle: 'Continuar con Google',
+      orDivider: 'o',
+      errorOAuthFailed: 'No se pudo iniciar sesión con Google. Intenta de nuevo.',
       terms: 'Al continuar, aceptas nuestros Términos y Política de Privacidad',
     },
     // Home
@@ -245,6 +248,9 @@ export const translations = {
       errorRateLimited: 'Too many attempts. Wait a moment and try again.',
       errorWeakPassword: 'That password is too weak. Choose a stronger one.',
       errorGeneric: 'Something went wrong. Please try again.',
+      continueWithGoogle: 'Continue with Google',
+      orDivider: 'or',
+      errorOAuthFailed: 'Could not sign in with Google. Please try again.',
       terms: 'By continuing, you agree to our Terms and Privacy Policy',
     },
     home: {

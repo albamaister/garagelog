@@ -9,6 +9,7 @@ Deferred items that must not be lost before launch. Tick them off as they are re
 - [ ] Re-enable **Confirm email** in Supabase Auth and configure a custom SMTP provider (Supabase's built-in SMTP has strict hourly limits).
 - [ ] Reject negative mileage (`< 0`) in `POST /api/vehicles/:vehicleId/maintenance`, matching `PATCH /api/vehicles/:vehicleId/mileage`.
 - [ ] Make the Free vehicle limit check and the vehicle creation atomic in `POST /api/vehicles` to prevent concurrent-request bypasses.
+- [ ] Configure **Sign in with Apple** in Supabase Auth and render an iOS-only Apple button in `frontend/app/login.tsx` (App Store Guideline 4.8 requires it when Google login is offered on iOS; needs an active Apple Developer account).
 
 ## 2. Configuration & Tooling
 
