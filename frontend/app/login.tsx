@@ -11,8 +11,9 @@ import {
   LayoutChangeEvent,
   ActivityIndicator,
   Platform,
+  Image,
 } from 'react-native';
-import { Car, Globe, Mail, Lock, Eye, EyeOff, MailCheck } from 'lucide-react-native';
+import { Globe,Mail, Lock, Eye, EyeOff, MailCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import * as WebBrowser from 'expo-web-browser';
@@ -224,9 +225,12 @@ export default function LoginScreen() {
       >
         <View style={styles.header}>
           <Animated.View entering={FadeIn.duration(800)} style={styles.logoWrap}>
-            <View style={styles.logoCircle}>
-              <Car color={theme.colors.primary[500]} size={26} strokeWidth={2} />
-            </View>
+            <Image
+              source={require('../assets/images/splash-icon.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+              accessibilityLabel="GarageLog"
+            />
           </Animated.View>
 
           <Animated.Text
@@ -447,16 +451,14 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.sm + 4,
   },
   logoWrap: {
-    marginBottom: theme.spacing.xs + 2,
-  },
-  logoCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: theme.radius.full,
-    backgroundColor: theme.colors.primary[50],
-    alignItems: 'center',
+    height: 76,
     justifyContent: 'center',
-    ...theme.shadows.md,
+    alignItems: 'center',
+    marginBottom: theme.spacing.xs,
+  },
+  logoImage: {
+    width: 104,
+    height: 104,
   },
   appName: {
     fontFamily: theme.typography.fontFamily.bold,
