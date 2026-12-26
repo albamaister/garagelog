@@ -82,7 +82,7 @@ export default function HomeScreen() {
         {vehicles.length > 0 ? (
           <VehicleSelector />
         ) : (
-          <Text style={styles.brand}>GarageLog</Text>
+          <Text style={styles.brand}>OdoVoice</Text>
         )}
         <TierBadge />
       </View>

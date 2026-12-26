@@ -1,6 +1,6 @@
-# GarageLog — Copilot Project Instructions
+# OdoVoice — Copilot Project Instructions
 
-GarageLog is a cross-platform mobile vehicle maintenance app focused on extreme simplicity, voice/AI logging, proactive preventive reminders, and Freemium monetization (subscription + contextual affiliate links + PDF export).
+OdoVoice is a cross-platform mobile vehicle maintenance app focused on extreme simplicity, voice/AI logging, proactive preventive reminders, and Freemium monetization (subscription + contextual affiliate links + PDF export).
 
 ## Repository Structure
 - `backend/`: Node.js + Express + TypeScript + Prisma + Supabase PostgreSQL + Supabase Auth (token validation) + Google Gemini API.
@@ -18,7 +18,7 @@ GarageLog is a cross-platform mobile vehicle maintenance app focused on extreme 
   - **NEVER** downgrade or change the `expo` SDK version unless explicitly asked.
   - Install Expo/RN packages with `npx expo install <pkg>` (append `-- --legacy-peer-deps` if npm throws `ERESOLVE`).
   - Do **NOT** create `babel.config.js` (not needed in this Expo setup).
-  - **Native testing runs on an EAS Development Build** (not Expo Go): start Metro with `npx expo start --dev-client` (or `npm run start:dev`). Android package / iOS bundle identifier: `com.albamaister.garagelog`; deep-link scheme: `garagelog://`. Build profiles live in `frontend/eas.json` (`development` and `preview` produce an APK). `expo-dev-client`, `expo-notifications`, and `expo-web-browser` are pre-installed for local notifications and Supabase OAuth deep linking; adding any new native module requires a new EAS build.
+  - **Native testing runs on an EAS Development Build** (not Expo Go): start Metro with `npx expo start --dev-client` (or `npm run start:dev`). Android package / iOS bundle identifier: `com.albamaister.odovoice`; deep-link scheme: `odovoice://`. Build profiles live in `frontend/eas.json` (`development` and `preview` produce an APK). `expo-dev-client`, `expo-notifications`, and `@react-native-google-signin/google-signin` are pre-installed for local notifications and native Google Sign-In; adding any new native module requires a new EAS build.
   - Use `useSafeAreaInsets` from `react-native-safe-area-context` for screen top/bottom spacing instead of React Native's `SafeAreaView`.
   - API base URL comes from `process.env.EXPO_PUBLIC_API_URL` in `frontend/.env`. Supabase config comes from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
   - The HTTP client lives in `frontend/service/api.ts` (singular). Every request sends `Authorization: Bearer <token>`, times out after 10 seconds (the audio upload has its own 30-second timeout), and a 401 throws `UnauthorizedError` so the app signs out cleanly.
@@ -26,7 +26,7 @@ GarageLog is a cross-platform mobile vehicle maintenance app focused on extreme 
   - Bottom tabs (`frontend/app/(tabs)/`): `index` (Home), `history`, and `account` (`account.tsx`: email, plan, language, sign out). The root `_layout.tsx` auth guard redirects between `/login` and `/(tabs)`.
 
 ## Authentication & Multi-vehicle Architecture
-- **Auth provider:** Supabase Auth (email + password). The frontend uses `@supabase/supabase-js` with `AsyncStorage` session persistence in `frontend/service/supabase.ts`; session state (`user`, `isLoggedIn`, `authLoading`, `signIn`, `signUp`, `logout`) lives in `frontend/context/AppContext.tsx`.
+- **Auth provider:** Supabase Auth (email + password, and Google). Google uses the native SDK plus `supabase.auth.signInWithIdToken` (`frontend/service/googleAuth.ts`), never a browser OAuth redirect. It requires `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (the **Web** OAuth client ID) in `frontend/.env`; iOS also needs `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. The frontend uses `@supabase/supabase-js` with `AsyncStorage` session persistence in `frontend/service/supabase.ts`; session state (`user`, `isLoggedIn`, `authLoading`, `signIn`, `signUp`, `logout`) lives in `frontend/context/AppContext.tsx`.
 - **Backend validation:** Express validates tokens with the `requireAuth` middleware (`backend/src/middleware/requireAuth.ts`, created via `createRequireAuth(prisma)`), which upserts the `User` and sets `req.user`. It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `backend/.env`.
 - **Ownership:** A user owns many vehicles. Every vehicle route resolves the vehicle with `getOwnedVehicle(vehicleId, userId)` and answers `404` (never `403`) when it is missing or not owned.
 - **Routes:**

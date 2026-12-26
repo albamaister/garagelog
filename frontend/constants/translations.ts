@@ -156,7 +156,7 @@ export const translations = {
       pdfTitle: 'Reporte PDF con Premium',
       pdfSubtitle:
         'Los reportes de mantenimiento en PDF, listos para la reventa, están incluidos en Premium.',
-      upgradeTitle: 'GarageLog Premium',
+      upgradeTitle: 'OdoVoice Premium',
       upgradeSubtitle:
         'Lleva el mantenimiento de todos tus vehículos al siguiente nivel.',
       benefitVehicles: 'Vehículos ilimitados',
@@ -214,7 +214,7 @@ export const translations = {
       alertSoonBody: '{vehicle}: {part} vence en {days} días',
       alertDueTitle: 'Mantenimiento de hoy: {part}',
       alertDueBody: '{vehicle}: {part} vence hoy',
-      testBody: 'Notificación de prueba de GarageLog',
+      testBody: 'Notificación de prueba de OdoVoice',
     },
   },
   en: {
@@ -363,7 +363,7 @@ export const translations = {
       pdfTitle: 'PDF report with Premium',
       pdfSubtitle:
         'Resale-ready PDF maintenance reports are included in Premium.',
-      upgradeTitle: 'GarageLog Premium',
+      upgradeTitle: 'OdoVoice Premium',
       upgradeSubtitle:
         'Take the maintenance of all your vehicles to the next level.',
       benefitVehicles: 'Unlimited vehicles',
@@ -417,7 +417,7 @@ export const translations = {
       alertSoonBody: '{vehicle}: {part} is due in {days} days',
       alertDueTitle: 'Maintenance due today: {part}',
       alertDueBody: '{vehicle}: {part} is due today',
-      testBody: 'GarageLog test notification',
+      testBody: 'OdoVoice test notification',
     },
   },
 };

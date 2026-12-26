@@ -16,13 +16,10 @@ import {
 import { Globe,Mail, Lock, Eye, EyeOff, MailCheck } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
-import * as WebBrowser from 'expo-web-browser';
 import { GoogleLogo } from '@/components/GoogleLogo';
 import { theme } from '@/constants/theme';
 import { TranslationDict } from '@/constants/translations';
 import { useApp } from '@/context/AppContext';
-
-WebBrowser.maybeCompleteAuthSession();
 
 type Mode = 'signIn' | 'signUp';
 
@@ -66,7 +63,7 @@ function getAuthErrorMessage(
 }
 
 export default function LoginScreen() {
-  const { t, lang, toggleLang, signIn, signUp, signInWithOAuth } = useApp();
+  const { t, lang, toggleLang, signIn, signUp, signInWithGoogle } = useApp();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -190,7 +187,7 @@ export default function LoginScreen() {
 
     try {
       // Cancelling is silent; on success the auth guard in _layout navigates away
-      await signInWithOAuth('google');
+      await signInWithGoogle();
     } catch (error) {
       console.error('Google sign-in failed:', error);
       setErrorMsg(getAuthErrorMessage(error, t, t.login.errorOAuthFailed));
@@ -229,7 +226,7 @@ export default function LoginScreen() {
               source={require('../assets/images/splash-icon.png')}
               style={styles.logoImage}
               resizeMode="contain"
-              accessibilityLabel="GarageLog"
+              accessibilityLabel="OdoVoice"
             />
           </Animated.View>
 
@@ -237,7 +234,7 @@ export default function LoginScreen() {
             entering={FadeInDown.delay(200).duration(600)}
             style={styles.appName}
           >
-            GarageLog
+            OdoVoice
           </Animated.Text>
 
           <Animated.Text

@@ -12,7 +12,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { useFrameworkReady } from '@/hooks/useFrameworkReady';
 import { AppProvider, useApp } from '@/context/AppContext';
-import { configureNotifications, isGarageLogNotification } from '@/service/notifications';
+import { configureNotifications, isOdoVoiceNotification } from '@/service/notifications';
 
 SplashScreen.preventAutoHideAsync();
 configureNotifications();
@@ -36,8 +36,8 @@ function AppNavigator() {
 
   const ready = !authLoading;
   const rootSegment = segments[0] as string | undefined;
-  // Routes reachable without a session: login and the OAuth deep-link callback
-  const onAuthRoute = rootSegment === 'login' || rootSegment === 'auth';
+  // The only route reachable without a session
+  const onAuthRoute = rootSegment === 'login';
 
   const navigationReady = Boolean(rootNavigationState?.key);
   // The visible route must already match the auth state before the splash goes away,
@@ -65,11 +65,11 @@ function AppNavigator() {
     }
   }, [ready, isLoggedIn, onAuthRoute, navigationReady]);
 
-  // Records a GarageLog notification tap; it is applied once the user can act on it
+  // Records an OdoVoice notification tap; it is applied once the user can act on it
   useEffect(() => {
     const handleResponse = (response: Notifications.NotificationResponse) => {
       const { request } = response.notification;
-      if (!isGarageLogNotification(request.identifier)) return;
+      if (!isOdoVoiceNotification(request.identifier)) return;
 
       const responseKey = `${request.identifier}:${response.notification.date}`;
       if (handledResponseRef.current === responseKey) return;
@@ -107,7 +107,6 @@ function AppNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="login" />
-      <Stack.Screen name="auth/callback" options={{ animation: 'none' }} />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="+not-found" />
     </Stack>

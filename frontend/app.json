@@ -1,19 +1,19 @@
 {
   "expo": {
-    "name": "GarageLog",
+    "name": "OdoVoice",
     "slug": "frontend",
     "version": "1.0.0",
-    "scheme": "garagelog",
+    "scheme": "odovoice",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.albamaister.garagelog"
+      "bundleIdentifier": "com.albamaister.odovoice"
     },
     "android": {
-      "package": "com.albamaister.garagelog",
+      "package": "com.albamaister.odovoice",
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
@@ -29,12 +29,11 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      "expo-web-browser",
       "expo-status-bar",
       [
         "expo-audio",
         {
-          "microphonePermission": "GarageLog uses the microphone so you can log maintenance by voice. / GarageLog usa el micrófono para registrar mantenimientos con tu voz.",
+          "microphonePermission": "OdoVoice uses the microphone so you can log maintenance by voice. / OdoVoice usa el micrófono para registrar mantenimientos con tu voz.",
           "enableBackgroundPlayback": false
         }
       ],
@@ -47,6 +46,12 @@
           "imageWidth": 180,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.PLACEHOLDER_IOS_CLIENT_ID"
         }
       ]
     ],

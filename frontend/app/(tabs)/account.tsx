@@ -17,7 +17,7 @@ import { useApp } from '@/context/AppContext';
 import { Language } from '@/types';
 import {
   NotificationPrefs,
-  getScheduledGarageLogNotifications,
+  getScheduledOdoVoiceNotifications,
   getTriggerTime,
   requestNotificationPermission,
   scheduleTestNotification,
@@ -59,7 +59,7 @@ export default function AccountScreen() {
   // Development only: keeps the "View scheduled (N)" label in sync with the OS queue
   useEffect(() => {
     if (!__DEV__) return;
-    getScheduledGarageLogNotifications()
+    getScheduledOdoVoiceNotifications()
       .then(list => setScheduledCount(list.length))
       .catch(() => {});
   }, [notificationPrefs, lang]);
@@ -93,10 +93,10 @@ export default function AccountScreen() {
     }
   };
 
-  // Development only: lists the total and the next scheduled GarageLog reminders
+  // Development only: lists the total and the next scheduled OdoVoice reminders
   const handleViewScheduled = async () => {
     try {
-      const list = await getScheduledGarageLogNotifications();
+      const list = await getScheduledOdoVoiceNotifications();
       setScheduledCount(list.length);
       const title = t.account.notifications.scheduledCount.replace('{count}', String(list.length));
       const message =

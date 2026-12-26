@@ -36,11 +36,11 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   lastOdometerActivityAt: null,
 };
 
-const PREFS_KEY = 'garagelog_notification_prefs';
-const SNAPSHOTS_KEY = 'garagelog_notification_snapshots';
-const PROMPT_DISMISSED_KEY = 'garagelog_notif_prompt_dismissed';
+const PREFS_KEY = 'odovoice_notification_prefs';
+const SNAPSHOTS_KEY = 'odovoice_notification_snapshots';
+const PROMPT_DISMISSED_KEY = 'odovoice_notif_prompt_dismissed';
 
-const IDENTIFIER_PREFIX = 'garagelog:';
+const IDENTIFIER_PREFIX = 'odovoice:';
 const ODOMETER_CHANNEL = 'odometer-reminders';
 const ALERT_CHANNEL = 'maintenance-alerts';
 // iOS silently drops notifications beyond 64 scheduled, so stay well below that
@@ -73,7 +73,7 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export function isGarageLogNotification(identifier: string): boolean {
+export function isOdoVoiceNotification(identifier: string): boolean {
   return identifier.startsWith(IDENTIFIER_PREFIX);
 }
 
@@ -173,7 +173,7 @@ export function removeVehicleSnapshot(vehicleId: string): Promise<void> {
   });
 }
 
-// Drops every GarageLog notification and cached snapshot (sign-out or session loss)
+// Drops every OdoVoice notification and cached snapshot (sign-out or session loss)
 export function clearAllUserNotifications(): Promise<void> {
   return enqueue(async () => {
     try {
@@ -240,7 +240,7 @@ function planOdometerReminders(
   return slots.map(({ index, date }) => ({
     identifier: `${IDENTIFIER_PREFIX}odometer:${index}`,
     date,
-    title: 'GarageLog',
+    title: 'OdoVoice',
     body,
     channelId: ODOMETER_CHANNEL,
     data: { type: 'odometer', vehicleId: single?.id ?? null },
@@ -317,11 +317,11 @@ function planPreventiveAlerts(
   return planned.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
-async function cancelGarageLogNotifications(): Promise<void> {
+async function cancelOdoVoiceNotifications(): Promise<void> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     scheduled
-      .filter(request => isGarageLogNotification(request.identifier))
+      .filter(request => isOdoVoiceNotification(request.identifier))
       .map(request => Notifications.cancelScheduledNotificationAsync(request.identifier))
   );
 }
@@ -337,7 +337,7 @@ async function applyNotificationSchedule(
   ]);
 
   // Always rebuild from scratch so edits, language switches, and deletions never leave stale entries
-  await cancelGarageLogNotifications();
+  await cancelOdoVoiceNotifications();
   if (!prefs.enabled || !permission.granted) return;
 
   const now = Date.now();
@@ -364,7 +364,7 @@ async function applyNotificationSchedule(
   }
 }
 
-// Rebuilds every GarageLog notification from the stored prefs, snapshots, and OS permission
+// Rebuilds every OdoVoice notification from the stored prefs, snapshots, and OS permission
 export function reconcileNotifications(
   lang: Language,
   vehicles: NotificationVehicle[]
@@ -389,7 +389,7 @@ export function scheduleTestNotification(
     Notifications.scheduleNotificationAsync({
       identifier: `${IDENTIFIER_PREFIX}test:${Date.now()}`,
       content: {
-        title: 'GarageLog',
+        title: 'OdoVoice',
         body: translations[lang].notifications.testBody,
         data: { type: 'test', vehicleId: vehicleId ?? null },
       },
@@ -407,12 +407,12 @@ export function getTriggerTime(trigger: Notifications.NotificationTrigger): numb
   return typeof value === 'number' ? value : Number.POSITIVE_INFINITY;
 }
 
-// Development only: GarageLog requests sorted by their next trigger
-export function getScheduledGarageLogNotifications(): Promise<Notifications.NotificationRequest[]> {
+// Development only: OdoVoice requests sorted by their next trigger
+export function getScheduledOdoVoiceNotifications(): Promise<Notifications.NotificationRequest[]> {
   return enqueue(async () => {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     return scheduled
-      .filter(request => isGarageLogNotification(request.identifier))
+      .filter(request => isOdoVoiceNotification(request.identifier))
       .sort((a, b) => getTriggerTime(a.trigger) - getTriggerTime(b.trigger));
   });
 }

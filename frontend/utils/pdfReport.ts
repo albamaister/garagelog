@@ -41,7 +41,7 @@ const LABELS: Record<
   }
 > = {
   en: {
-    brand: 'GarageLog',
+    brand: 'OdoVoice',
     title: 'Vehicle Maintenance Report',
     generatedOn: 'Generated on',
     vehicle: 'Vehicle',
@@ -57,12 +57,12 @@ const LABELS: Record<
     action: 'Action',
     odometerColumn: 'Odometer',
     noRecords: 'No maintenance records have been logged yet.',
-    footer: 'Generated with GarageLog',
+    footer: 'Generated with OdoVoice',
     shareTitle: 'Share maintenance report',
     statuses: { overdue: 'Overdue', due_soon: 'Due soon', ok: 'On track' },
   },
   es: {
-    brand: 'GarageLog',
+    brand: 'OdoVoice',
     title: 'Reporte de Mantenimiento Vehicular',
     generatedOn: 'Generado el',
     vehicle: 'Vehículo',
@@ -78,7 +78,7 @@ const LABELS: Record<
     action: 'Acción',
     odometerColumn: 'Odómetro',
     noRecords: 'Aún no se han registrado mantenimientos.',
-    footer: 'Generado con GarageLog',
+    footer: 'Generado con OdoVoice',
     shareTitle: 'Compartir reporte de mantenimiento',
     statuses: { overdue: 'Vencido', due_soon: 'Próximo', ok: 'Al día' },
   },
@@ -257,7 +257,7 @@ function sanitizeFileNamePart(value: string): string {
 function buildPdfFileName(vehicle: Vehicle): string {
   const make = sanitizeFileNamePart(vehicle.make);
   const model = sanitizeFileNamePart(vehicle.modelName);
-  return `GarageLog_${make}_${model}_${vehicle.year}.pdf`;
+  return `OdoVoice_${make}_${model}_${vehicle.year}.pdf`;
 }
 
 // Renders the report and returns its PDF bytes as base64

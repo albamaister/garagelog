@@ -9,11 +9,11 @@ import React, {
 } from 'react';
 import { AppState as NativeAppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as WebBrowser from 'expo-web-browser';
 import type { Session } from '@supabase/supabase-js';
 import { Language, SubscriptionTier, Vehicle, MaintenanceRecord } from '@/types';
 import { translations, TranslationDict } from '@/constants/translations';
 import { supabase } from '@/service/supabase';
+import { signInWithGoogleNative, signOutGoogleNative } from '@/service/googleAuth';
 import {
   DEFAULT_NOTIFICATION_PREFS,
   NotificationPermissionState,
@@ -51,9 +51,6 @@ import {
 
 const SELECTED_VEHICLE_KEY = 'selectedVehicleId';
 const DEFAULT_MAX_FREE_VEHICLES = 1;
-const OAUTH_REDIRECT_URL = 'garagelog://auth/callback';
-
-export type OAuthProvider = 'google' | 'apple';
 
 export type PaywallReason = 'vehicles' | 'pdf' | 'upgrade';
 
@@ -78,7 +75,7 @@ interface AppState {
     email: string,
     password: string
   ) => Promise<{ needsEmailConfirmation: boolean }>;
-  signInWithOAuth: (provider: OAuthProvider) => Promise<{ cancelled: boolean }>;
+  signInWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 
   // Subscription
@@ -262,6 +259,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Offline or server error: still clear the stored session on this device
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     }
+    await signOutGoogleNative();
     setUser(null);
     resetUserData();
   }, [resetUserData]);
@@ -336,48 +334,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return { needsEmailConfirmation: !data.session };
   }, []);
 
-  const signInWithOAuth = useCallback(async (provider: OAuthProvider) => {
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: OAUTH_REDIRECT_URL,
-        skipBrowserRedirect: true,
-        ...(provider === 'google' ? { queryParams: { prompt: 'select_account' } } : {}),
-      },
-    });
-    if (error) throw error;
-    if (!data?.url) throw new Error('OAuth provider did not return an authorization URL');
-
-    const result = await WebBrowser.openAuthSessionAsync(data.url, OAUTH_REDIRECT_URL);
-    if (result.type !== 'success') return { cancelled: true };
-
-    // Providers report results in the query string or in the hash fragment
-    const [base, hash = ''] = result.url.split('#');
-    const query = new URLSearchParams(base.split('?')[1] ?? '');
-    const fragment = new URLSearchParams(hash);
-    const getParam = (name: string) => query.get(name) ?? fragment.get(name);
-
-    const callbackError = getParam('error_description') ?? getParam('error');
-    if (callbackError) throw new Error(callbackError);
-
-    const code = getParam('code');
-    const accessToken = fragment.get('access_token');
-    const refreshToken = fragment.get('refresh_token');
-
-    if (code) {
-      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-      if (exchangeError) throw exchangeError;
-    } else if (accessToken && refreshToken) {
-      const { error: sessionError } = await supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      });
-      if (sessionError) throw sessionError;
-    } else {
-      throw new Error('OAuth callback missing authorization code');
-    }
-
-    return { cancelled: false };
+  const signInWithGoogle = useCallback(async () => {
+    await signInWithGoogleNative();
   }, []);
 
   const applySnapshot = useCallback((snapshot: MaintenanceSnapshot) => {
@@ -844,7 +802,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     authLoading,
     signIn,
     signUp,
-    signInWithOAuth,
+    signInWithGoogle,
     logout,
     tier,
     maxFreeVehicles,
