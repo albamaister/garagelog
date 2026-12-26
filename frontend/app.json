@@ -10,10 +10,10 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.albamaister.odovoice"
+      "bundleIdentifier": "com.odovoice.app"
     },
     "android": {
-      "package": "com.albamaister.odovoice",
+      "package": "com.odovoice.app",
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
