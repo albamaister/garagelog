@@ -65,4 +65,4 @@ OdoVoice is a cross-platform mobile vehicle maintenance app focused on extreme s
 ## Working Style for Agent Edits
 - Keep changes scoped strictly to the files and requirements requested in the prompt.
 - Do not refactor unrelated screens, remove existing endpoints, or alter `schema.prisma` datasource settings.
-- After editing TypeScript files, verify there are no type errors: `npx tsc --noEmit --ignoreDeprecations 6.0` in `frontend/` and `npx tsc --noEmit --module node16` in `backend/` (both `tsconfig.json` files trigger TypeScript deprecation errors on a plain `tsc` run).
+- After editing TypeScript files, verify there are no type errors: run a plain `npx tsc --noEmit` in both `frontend/` and `backend/` (no extra flags needed).

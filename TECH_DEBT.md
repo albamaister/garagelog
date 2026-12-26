@@ -14,7 +14,7 @@ Deferred items that must not be lost before launch. Tick them off as they are re
 ## 2. Configuration & Tooling
 
 - [x] Update `backend/tsconfig.json` (`"module": "CommonJS"` -> `"Node16"`) so a plain `npx tsc --noEmit` passes without `TS5110`.
-- [ ] Resolve the deprecated `baseUrl` (`TS5101`) in `frontend/tsconfig.json`, or add `"ignoreDeprecations": "6.0"`.
+- [x] Resolve the deprecated `baseUrl` (`TS5101`) in `frontend/tsconfig.json`, or add `"ignoreDeprecations": "6.0"`.
 - [x] Deploy the backend (or reserve a static LAN IP) to stop updating `EXPO_PUBLIC_API_URL` whenever DHCP reassigns the dev PC's IP.
 - [ ] Set a real `EXPO_PUBLIC_AMAZON_AFFILIATE_TAG` in `frontend/.env`.
 - [ ] Before the first iOS EAS build, replace the `iosUrlScheme` placeholder in `frontend/app.json`, add `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, and enable **Skip nonce check** in the Supabase Google provider.
@@ -23,8 +23,8 @@ Deferred items that must not be lost before launch. Tick them off as they are re
 
 - [ ] Replace the placeholder price `$4.99 / month` in `frontend/constants/translations.ts` with real pricing (or dynamic RevenueCat Offerings).
 - [ ] Test back-to-back modal transitions (`VehicleSelector` / `VehicleFormModal` -> `PaywallModal`) on a physical iOS device; add a brief transition delay or a single modal host if iOS drops the second modal.
-- [ ] Delete the temporary `.m4a` recording files in a `finally` block (`file.delete()`) after `parseMaintenanceAudio()` completes.
-- [ ] Remove the unused `frontend/constants/vehicles.ts` (`mockVehicles`) once confirmed dead code.
+- [x] Delete the temporary `.m4a` recording files in a `finally` block (`file.delete()`) after `parseMaintenanceAudio()` completes.
+- [x] Remove the unused `frontend/constants/vehicles.ts` (`mockVehicles`) once confirmed dead code.
 - [ ] Consider migrating `AppContext.tsx` server state to **TanStack Query + Zustand** when adding offline support or instant cached switching across many vehicles.
 - [x] Before the next native EAS build, configure the real OdoVoice app icon, splash screen, and `android.adaptiveIcon` in `frontend/app.json` (the current Development Build shows the default blank white icon).
 - [x] In the next native EAS build, migrate Google OAuth from `expo-web-browser` to `@react-native-google-signin/google-signin` + `supabase.auth.signInWithIdToken` (removes the `*.supabase.co` domain from Google's consent screen and the Metro `WebCrypto API is not supported` / `plain` PKCE warning).

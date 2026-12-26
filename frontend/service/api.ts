@@ -256,6 +256,7 @@ export async function parseMaintenanceAudio(
   const authHeaders = await getAuthHeaders();
   const { name, type } = inferAudioFile(uri);
   const formData = new FormData();
+  let localFile: File | null = null;
 
   if (Platform.OS === 'web') {
     // Browsers expose recordings as blob URLs instead of native file descriptors
@@ -267,6 +268,7 @@ export async function parseMaintenanceAudio(
     // implementation"). File.bytes() reads the recording; the wrapper pins the filename
     // and MIME type, since File.type is inferred from the extension and may be null.
     const file = new File(uri);
+    localFile = file;
     formData.append(
       'audio',
       { name, type, bytes: () => file.bytes() } as unknown as Blob,
@@ -330,6 +332,13 @@ export async function parseMaintenanceAudio(
     throw error;
   } finally {
     clearTimeout(timeoutId);
+    try {
+      if (localFile && localFile.exists) {
+        localFile.delete();
+      }
+    } catch {
+      // A cleanup failure must not mask the upload result or error
+    }
   }
 }
 
